@@ -165,6 +165,26 @@ confirming `CLOCK_50 = PIN_AD15`.
   is at a wall. Step 9 (rotation) will make these computations range-safe.
 - Compile: identical to Step 2 (4,634 LEs, worst setup slack 6.344 ns).
 
+## Step 4 results (`step-04-pieces`, tasks 8 and 7)
+
+- Piece constants checked: all 7 have exactly 4 blocks and use block 0 as the pivot
+  (centre of the bar for T, L and LR; top middle for both DOG pieces; the second block
+  of the vertical STICK; a corner for the SQUARE, which will not rotate, see Step 9).
+  Documented in `tetris_package`.
+- New `NEW_PIECE_OFFSET` constant and `Spawn_position` function in `tetris_package`.
+  The Datapath uses it both for `NEW_PIECE` and at reset, so the reset piece now appears
+  at the normal spawn place (columns 3..5) instead of the top-left corner (D5 fixed).
+- Confirmed: the falling piece is never written into the board; `CellQuery` overlays it
+  and `MERGE` copies it.
+- New `sim/tb_tetris_model.vhd`: an independent reference model (board, overlay, merge,
+  row removal, moves, rotation, fit test) shared by the testbenches.
+- `sim/tb_Tetris_Datapath_View`: real Datapath + VGA_Timing + View. It spawns each of
+  the 7 pieces, renders a frame each time and checks the on-screen colour at the centre
+  of all 200 cells (1,800 checks over 9 frames). The pieces are then dropped and merged;
+  the last frame is `docs/img/step04_pieces_frame.png`.
+- `sim/ppm2png.py` converts the testbench frames to PNG.
+- Compile: 4,639 LEs, worst setup slack 6.788 ns.
+
 ## Open questions (waiting for answers)
 
 5. Square rotation (Step 9).

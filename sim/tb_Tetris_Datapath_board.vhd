@@ -29,7 +29,6 @@ end entity;
 
 architecture Sim of tb_Tetris_Datapath_board is
 	constant CLK_PERIOD       : time    := 20 ns;
-	constant NEW_PIECE_OFFSET : integer := BOARD_COLUMNS/2 - 2;  -- as in the Datapath
 
 	signal clock           : std_logic := '0';
 	signal reset_n         : std_logic := '0';
@@ -263,10 +262,9 @@ begin
 		end procedure;
 
 	begin
-		-- 1. Reset. The Datapath loads PIECE_SQUARE without the spawn offset
-		--    (top-left corner); Step 4 changes this.
+		-- 1. Reset. The Datapath loads PIECE_SQUARE at the spawn position.
 		Model_clear;
-		m_piece := PIECE_SQUARE;
+		m_piece := Spawn_position(PIECE_SQUARE);
 		wait for 3 * CLK_PERIOD;
 		wait until falling_edge(clock);
 		reset_n <= '1';

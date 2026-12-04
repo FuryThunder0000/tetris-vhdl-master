@@ -44,23 +44,21 @@ architecture RTL of Tetris_Datapath is
 	
 begin
 
+	-- The falling piece is held here, never in the board: CellQuery overlays
+	-- it on the board and MERGE copies it into the board.
 	FallingPiece_RTL : process(CLOCK, RESET_N)
-		constant PIECE_AT_RESET   : piece_type := PIECE_SQUARE;	
-		constant NEW_PIECE_OFFSET : integer    := BOARD_COLUMNS/2 - 2;
+		constant PIECE_AT_RESET   : piece_type := PIECE_SQUARE;
 	begin
 		if (RESET_N = '0') then
 			
-			falling_piece <= PIECE_AT_RESET;
+			-- Same place as any spawned piece (columns 3..5, top rows)
+			falling_piece <= Spawn_position(PIECE_AT_RESET);
 			
 		elsif (rising_edge(CLOCK)) then
 						
 			if (NEW_PIECE = '1') then
 			
-				falling_piece.shape <= NEW_PIECE_TYPE.shape;
-				for i in 0 to BLOCKS_PER_PIECE-1 loop
-					falling_piece.blocks(i).row <= NEW_PIECE_TYPE.blocks(i).row;
-					falling_piece.blocks(i).col <= NEW_PIECE_TYPE.blocks(i).col + NEW_PIECE_OFFSET;
-				end loop;
+				falling_piece <= Spawn_position(NEW_PIECE_TYPE);
 			
 			else
 			

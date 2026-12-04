@@ -7,6 +7,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$ROOT/sim/work"
 FLAGS=(--std=08 --workdir="$WORK")
 
+# Testbench support packages, analysed after the design.
+TB_PACKAGES=(
+	sim/tb_tetris_model.vhd
+)
+
 # Design sources in compile order (same list as the .qsf).
 SOURCES=(
 	vga_package.vhd
@@ -23,6 +28,7 @@ TESTBENCHES=(
 	tb_VGA_Timing
 	tb_Tetris_View
 	tb_Tetris_Datapath_board
+	tb_Tetris_Datapath_View
 )
 
 rm -rf "$WORK"
@@ -34,6 +40,9 @@ for f in "${SOURCES[@]}"; do
 	ghdl -a "${FLAGS[@]}" "$f"
 done
 ghdl -e "${FLAGS[@]}" Tetris_DE2_70
+for f in "${TB_PACKAGES[@]}"; do
+	ghdl -a "${FLAGS[@]}" "$f"
+done
 
 failed=0
 for tb in "${TESTBENCHES[@]}"; do
