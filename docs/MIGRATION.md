@@ -439,6 +439,12 @@ No new game features from here on: this step reviews, tests and documents.
   RUN), then the checks in order: test pattern, game screen, controls, rows, game over,
   reset, and what to send back when something is wrong.
 - Final state: 14 testbenches pass; the `.sof` is built from commit `7b8d228`.
+- Screenshots from simulation (`bash sim/screenshots.sh`, testbench
+  `tb_Tetris_Screenshots`, not part of the regression): the real Controller, Datapath,
+  VGA_Timing and View play a game with a scripted player; the game is paused (no
+  `TIME_10MS`) for each full 640 x 480 frame of the View's output. Five frames, scaled
+  2x pixel for pixel, in `docs/img/screens/`: start, playing, before a 2-row clear,
+  after it, game over. Block diagram: `docs/img/block_diagram.png`.
 - Not done yet: the board test itself (task 33). The board is not connected.
 
 ## Open questions (waiting for answers)
