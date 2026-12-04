@@ -143,7 +143,8 @@ begin
 	--                 left or right, each only if the CAN_* flag allows it.
 	--                 On the first tick after a spawn (once the row check is
 	--                 idle), CAN_MOVE_DOWN = '0' means the spawn is blocked:
-	--                 game over.
+	--                 game over. The new piece neither falls nor moves
+	--                 before that check (at most one tick, 10 ms).
 	--   ST_GAME_OVER: no gravity, no moves; the board stays on screen. A new
 	--                 press of any button (rising edge, so a button still held
 	--                 from the game does not count) issues CLEAR.
@@ -178,15 +179,20 @@ begin
 
 				when ST_PLAYING =>
 					-- Blocked-spawn check, on the tick itself (the fall and move
-					-- pulses come 1 and 3 cycles after the tick).
-					if (spawn_check = '1' and TIME_10MS = '1' and row_check_state = IDLE) then
-						spawn_check <= '0';
-						if (CAN_MOVE_DOWN = '0') then
-							game_state <= ST_GAME_OVER;
+					-- pulses come 1 and 3 cycles after the tick). Until it is done
+					-- the new piece does not move: the move pulse that follows a
+					-- lock comes 1 cycle after the spawn, and a move or rotation
+					-- applied before the check could hide a blocked spawn or make
+					-- a free spawn look blocked (found by tb_Tetris_Random_Play).
+					if (spawn_check = '1') then
+						if (TIME_10MS = '1' and row_check_state = IDLE) then
+							spawn_check <= '0';
+							if (CAN_MOVE_DOWN = '0') then
+								game_state <= ST_GAME_OVER;
+							end if;
 						end if;
-					end if;
 
-					if (move_piece_down = '1') then
+					elsif (move_piece_down = '1') then
 						if (CAN_MOVE_DOWN = '1') then
 							MOVE_DOWN       <= '1';
 						else

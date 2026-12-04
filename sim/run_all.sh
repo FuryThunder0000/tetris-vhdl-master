@@ -37,6 +37,7 @@ TESTBENCHES=(
 	tb_Tetris_Controller
 	tb_Tetris_Controller_rows
 	tb_Tetris_Game
+	tb_Tetris_Random_Play
 	tb_Tetris_DE2_70
 )
 
