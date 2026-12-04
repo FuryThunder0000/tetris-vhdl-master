@@ -212,6 +212,24 @@ confirming `CLOCK_50 = PIN_AD15`.
   the floor, and the next piece locks on top of it.
 - Compile: 4,635 LEs, worst setup slack 6.773 ns.
 
+## Step 6 results (`step-06-movement`, task 15)
+
+- Option A (task list): KEY3 left, KEY2 down (faster fall), KEY1 right, KEY0 rotate,
+  active low, no edge detection; the Controller moves only on `move_time` and only when
+  the matching `CAN_*` flag is set.
+- New `Synchroniser` entity (task 18, generic width, two flip-flops per input). The four
+  KEY inputs go through it before the inversion. SW17 already had its own 2-flop reset
+  synchroniser.
+- `sim/tb_Synchroniser`: inputs change at random times; after every edge the output
+  must equal the input of the previous edge (2,000 edges). A single-flop version is
+  caught.
+- `sim/tb_Tetris_Game` extended: holding left moves the piece to column 0 and the moves
+  stop by themselves (`CAN_MOVE_LEFT` = 0); same to column 9 with right; holding down
+  gives one row every 10 ticks.
+- Compile: 4,639 LEs, worst setup slack 6.369 ns. The `KEY[*]` false path in the `.sdc`
+  now matches real pins.
+- Still to do on the board: check that the buttons move and drop the piece.
+
 ## Open questions (waiting for answers)
 
 5. Square rotation (Step 9).

@@ -16,6 +16,7 @@ TB_PACKAGES=(
 SOURCES=(
 	vga_package.vhd
 	tetris_package.vhd
+	Synchroniser.vhd
 	VGA_Timing.vhd
 	Tetris_Datapath.vhd
 	Tetris_Controller.vhd
@@ -25,6 +26,7 @@ SOURCES=(
 
 # Testbenches: file in sim/ and top entity name. Image dumps go to sim/out/.
 TESTBENCHES=(
+	tb_Synchroniser
 	tb_VGA_Timing
 	tb_Tetris_View
 	tb_Tetris_Datapath_board

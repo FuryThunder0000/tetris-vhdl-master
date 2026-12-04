@@ -178,6 +178,60 @@ begin
 			Fail(integer'image(n) & " filled cells after the second lock, expected 12");
 		end if;
 
+		-- 3. Step 6: buttons held (no edge detection). Left until the wall:
+		--    moves stop by themselves when CAN_MOVE_LEFT drops.
+		button_left <= '1';
+		n := 0;
+		for i in 1 to 150 * TICK loop
+			Step;
+			if move_left = '1' then n := n + 1; end if;
+		end loop;
+		if can_move_left /= '0' or n = 0 or n > 5 then
+			Fail("left: " & integer'image(n) & " moves, CAN_MOVE_LEFT = " & std_logic'image(can_move_left));
+		end if;
+		n := 0;
+		for r in 0 to 12 loop
+			Query(0, r, cell);
+			if cell.filled = '1' then n := n + 1; end if;
+		end loop;
+		if n = 0 then
+			Fail("left: the piece did not reach column 0");
+		end if;
+		button_left <= '0';
+
+		--    Right until the other wall.
+		button_right <= '1';
+		n := 0;
+		for i in 1 to 150 * TICK loop
+			Step;
+			if move_right = '1' then n := n + 1; end if;
+		end loop;
+		if can_move_right /= '0' or n < 5 then
+			Fail("right: " & integer'image(n) & " moves, CAN_MOVE_RIGHT = " & std_logic'image(can_move_right));
+		end if;
+		n := 0;
+		for r in 0 to 12 loop
+			Query(BOARD_COLUMNS-1, r, cell);
+			if cell.filled = '1' then n := n + 1; end if;
+		end loop;
+		if n = 0 then
+			Fail("right: the piece did not reach column 9");
+		end if;
+		button_right <= '0';
+
+		--    Down held: one row every 10 ticks.
+		button_down <= '1';
+		Step;
+		falls := 0;
+		for i in 1 to 50 * TICK loop
+			Step;
+			if move_down = '1' then falls := falls + 1; end if;
+		end loop;
+		if falls < 4 or falls > 6 then
+			Fail("down held: " & integer'image(falls) & " falls in 50 ticks, expected 5");
+		end if;
+		button_down <= '0';
+
 		running <= false;
 		if errors = 0 then
 			report "tb_Tetris_Game: PASS" severity note;

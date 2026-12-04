@@ -27,6 +27,7 @@ set_global_assignment -name CYCLONEII_RESERVE_NCEO_AFTER_CONFIGURATION "USE AS R
 # ---- Source files (order: packages first) ----------------------------------
 set_global_assignment -name VHDL_FILE vga_package.vhd
 set_global_assignment -name VHDL_FILE tetris_package.vhd
+set_global_assignment -name VHDL_FILE Synchroniser.vhd
 set_global_assignment -name VHDL_FILE VGA_Timing.vhd
 set_global_assignment -name VHDL_FILE Tetris_Datapath.vhd
 set_global_assignment -name VHDL_FILE Tetris_Controller.vhd

@@ -11,9 +11,11 @@ use work.vga_package.all;
 -- is a registered divide-by-2 output: it rises halfway through each pixel,
 -- one 50 MHz period after the RGB/BLANK registers change.
 --
--- Inputs (temporary, until the Input_Unit of Step 6/13):
---   KEY3 = left, KEY2 = down (soft drop), KEY1 = right, KEY0 = rotate,
---   all active low. SW17 = global reset (up = reset).
+-- Temporary inputs (task 15), until the gamepad Input_Unit:
+--   KEY3 = left, KEY2 = down (faster fall), KEY1 = right, KEY0 = rotate,
+--   all active low, through a 2-flop synchroniser, no edge detection: the
+--   Controller acts on them only on its move_time pulse.
+--   SW17 = global reset (up = reset).
 
 entity Tetris_DE2_70 is
 	generic
@@ -66,6 +68,7 @@ architecture RTL of Tetris_DE2_70 is
 
 	-- Game
 	signal time_10ms          : std_logic;
+	signal key_sync           : std_logic_vector(3 downto 0);
 	signal button_left        : std_logic;
 	signal button_right       : std_logic;
 	signal button_down        : std_logic;
@@ -131,11 +134,15 @@ begin
 
 	clock <= CLOCK_50;
 
-	-- Buttons are active low. Not synchronised yet (Step 6 adds the input unit).
-	button_left   <= not KEY(3);
-	button_down   <= not KEY(2);
-	button_right  <= not KEY(1);
-	button_rotate <= not KEY(0);
+	-- Push buttons: synchronise, then invert (they are active low).
+	key_synchroniser : entity work.Synchroniser
+		generic map (WIDTH => 4)
+		port map (CLOCK => clock, D => KEY, Q => key_sync);
+
+	button_left   <= not key_sync(3);
+	button_down   <= not key_sync(2);
+	button_right  <= not key_sync(1);
+	button_rotate <= not key_sync(0);
 
 
 	reset_sync : process(clock)
