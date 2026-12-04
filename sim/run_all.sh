@@ -19,6 +19,7 @@ SOURCES=(
 	Synchroniser.vhd
 	VGA_Timing.vhd
 	Tetris_Datapath.vhd
+	Random_Shape.vhd
 	Tetris_Controller.vhd
 	Tetris_View.vhd
 	Tetris_DE2_70.vhd
@@ -27,6 +28,7 @@ SOURCES=(
 # Testbenches: file in sim/ and top entity name. Image dumps go to sim/out/.
 TESTBENCHES=(
 	tb_Synchroniser
+	tb_Random_Shape
 	tb_VGA_Timing
 	tb_Tetris_View
 	tb_Tetris_Datapath_board

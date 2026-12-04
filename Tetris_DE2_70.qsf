@@ -30,6 +30,7 @@ set_global_assignment -name VHDL_FILE tetris_package.vhd
 set_global_assignment -name VHDL_FILE Synchroniser.vhd
 set_global_assignment -name VHDL_FILE VGA_Timing.vhd
 set_global_assignment -name VHDL_FILE Tetris_Datapath.vhd
+set_global_assignment -name VHDL_FILE Random_Shape.vhd
 set_global_assignment -name VHDL_FILE Tetris_Controller.vhd
 set_global_assignment -name VHDL_FILE Tetris_View.vhd
 set_global_assignment -name VHDL_FILE Tetris_DE2_70.vhd

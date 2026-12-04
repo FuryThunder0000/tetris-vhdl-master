@@ -42,7 +42,6 @@ architecture RTL of Tetris_Controller is
 	constant MOVEMENT_SPEED       : integer := 10;   -- 100 ms between moves/rotations
 
 	subtype  fall_speed_type      is integer range 1 to 100;
-	subtype  rnd_count_type       is integer range 0 to 6;
 
 	signal   normal_fall_speed    : fall_speed_type;  -- signal so that levels can change it later
 	signal   fall_speed           : fall_speed_type;
@@ -61,7 +60,7 @@ architecture RTL of Tetris_Controller is
 	signal   row_check_state      : row_check_state_type;
 	
 	signal   random_piece         : piece_type;
-	signal   rnd_count_r          : rnd_count_type;
+	signal   random_shape         : integer range 0 to 6;
 begin
 
 	CLEAR <= '0';
@@ -213,29 +212,23 @@ begin
 		end if;
 	end process;
 	
-	rand_shape : process(RESET_N, CLOCK)
-	begin
-		if (RESET_N = '0') then
-			rnd_count_r <= 0;
-		elsif (rising_edge(CLOCK)) then
-			if(TIME_10MS = '1' or BUTTON_RIGHT = '1' or BUTTON_LEFT = '1' or BUTTON_ROTATE = '1') then
-				if(rnd_count_r /= rnd_count_type'high-1) then
-					rnd_count_r <= rnd_count_r + 1;
-				else
-					rnd_count_r <= 0;
-				end if;
-			end if;			
-		end if;
-	end process;
-	
+	-- Random piece: free-running LFSR, sampled when NEW_PIECE is issued
+	-- (NEW_PIECE_TYPE <= random_piece in Controller_RTL).
+	random_generator : entity work.Random_Shape
+		port map (
+			CLOCK   => CLOCK,
+			RESET_N => RESET_N,
+			SHAPE   => random_shape,
+			STATE   => open
+		);
 
-	with rnd_count_r select random_piece <= 
-		PIECE_T when 0,
+	with random_shape select random_piece <=
+		PIECE_T      when 0,
 		PIECE_SQUARE when 1,
-		PIECE_STICK when 2,
-		PIECE_L when 3,
-		PIECE_LR when 4,
-		PIECE_DOG_L when 5,
-		PIECE_DOG_R when 6;
+		PIECE_STICK  when 2,
+		PIECE_L      when 3,
+		PIECE_LR     when 4,
+		PIECE_DOG_L  when 5,
+		PIECE_DOG_R  when 6;
 		
 end architecture;

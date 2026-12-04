@@ -286,6 +286,28 @@ confirming `CLOCK_50 = PIN_AD15`.
 - Compile: 5,599 LEs (+950 for the rotation checks), worst setup slack 5.345 ns (Datapath
   collision logic -> Controller `NEW_PIECE_TYPE`).
 
+## Step 10 results (`step-10-lfsr`, task 16)
+
+- New `Random_Shape` entity replaces the old counter (which only produced 0..5, so
+  `DOG_R` never appeared, D1). A 16-bit Fibonacci LFSR, x^16 + x^14 + x^13 + x^11 + 1,
+  seed `X"ACE1"` (a generic, asserted non-zero), runs freely on the 50 MHz clock. The
+  Controller samples it when it issues `NEW_PIECE` (unchanged `NEW_PIECE_TYPE <=
+  random_piece`).
+- Mapping to 0..6 without a divider: bits 10, 5 and 0 form a value 0..7; a 7 is
+  rejected (the previous value is kept and the next cycle draws again). The window bits
+  are 5 apart and the LFSR shifts one bit per cycle, so consecutive draws share no bit.
+  Remaining bias: over a full period window value 0 occurs 8,191 times against 8,192 for
+  the others (the all-zero state is excluded), 1 in 8,192.
+- Known limitation: the first piece after reset is always the same, because the LFSR
+  starts from a fixed seed and the first spawn happens at a fixed time after reset (see
+  Step 11). Later pieces depend on when the player's moves lock pieces.
+- `sim/tb_Random_Shape`: never all-zero, first return to the seed after exactly 65,535
+  cycles (maximal length), and over two periods each of the 7 values holds 18,723 to
+  18,728 cycles (1/7 each). Removing one tap is caught (period 1,533).
+- `sim/tb_Tetris_Controller`: 700 locks spawn all 7 shapes (82 to 118 each, 100
+  expected) with the matching block layout.
+- Compile: 5,633 LEs, worst setup slack 5.387 ns.
+
 ## Open questions (waiting for answers)
 
 None at the moment.

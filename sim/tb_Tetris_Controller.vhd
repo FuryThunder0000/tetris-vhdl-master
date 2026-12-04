@@ -13,6 +13,7 @@ use work.tetris_package.all;
 -- come together) and never issues piece commands in two consecutive cycles
 -- (the Datapath needs one cycle to update the CAN_* flags).
 --
+-- Step 10: 700 locks spawn all 7 shapes with their matching block layouts.
 -- Step 5: fall period (50 ticks, 10 with BUTTON_DOWN, and a quick switch to
 --         the fast speed), move period (10 ticks) also while BUTTON_DOWN is
 --         held, CAN_* gating, rotate > left > right priority, lock sequence.
@@ -107,6 +108,21 @@ begin
 		variable errors : natural := 0;
 		variable t0, t1 : natural;
 		variable n      : natural;
+		type shape_count_type is array(shape_type) of natural;
+		variable shape_count : shape_count_type := (others => 0);
+
+		function Piece_of(sh : shape_type) return piece_type is
+		begin
+			case sh is
+				when SHAPE_T      => return PIECE_T;
+				when SHAPE_SQUARE => return PIECE_SQUARE;
+				when SHAPE_STICK  => return PIECE_STICK;
+				when SHAPE_L_L    => return PIECE_L;
+				when SHAPE_L_R    => return PIECE_LR;
+				when SHAPE_DOG_L  => return PIECE_DOG_L;
+				when SHAPE_DOG_R  => return PIECE_DOG_R;
+			end case;
+		end function;
 
 		procedure Fail(msg : string) is
 		begin
@@ -267,6 +283,26 @@ begin
 			Fail("aligned timers: " & integer'image(t0) & " MOVE_DOWN and " & integer'image(t1)
 				& " MOVE_LEFT in 100 ticks, expected 10 and 10");
 		end if;
+
+		-- Step 10: random pieces (BUTTON_DOWN still held: one lock every 10
+		-- ticks). Lock 700 times and check that NEW_PIECE_TYPE
+		-- takes all seven shapes, each at least 60 times, always with the
+		-- blocks of the matching piece constant.
+		button_left   <= '0';
+		can_move_down <= '0';
+		for i in 1 to 700 loop
+			Next_pulse(new_piece, 20 * TICK, "NEW_PIECE", t0);
+			shape_count(new_piece_type.shape) := shape_count(new_piece_type.shape) + 1;
+			if new_piece_type /= Piece_of(new_piece_type.shape) then
+				Fail("NEW_PIECE_TYPE blocks do not match " & shape_type'image(new_piece_type.shape));
+			end if;
+		end loop;
+		for sh in shape_type loop
+			report "  " & shape_type'image(sh) & ": " & integer'image(shape_count(sh)) & " spawns" severity note;
+			if shape_count(sh) < 60 then
+				Fail(shape_type'image(sh) & " spawned only " & integer'image(shape_count(sh)) & " times in 700");
+			end if;
+		end loop;
 
 		running <= false;
 		if errors = 0 then
