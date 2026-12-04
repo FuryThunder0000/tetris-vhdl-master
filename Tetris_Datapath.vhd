@@ -2,7 +2,6 @@ library ieee;
 use ieee.numeric_std.all;
 use ieee.std_logic_1164.all;
 use work.tetris_package.all;
---use work.vga_package.all;
 
 
 entity Tetris_Datapath is
