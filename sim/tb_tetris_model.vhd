@@ -34,7 +34,7 @@ package tb_tetris_model is
 	function Fits(b : model_board_type; w : wide_blocks_type) return boolean;
 	function Can_move(b : model_board_type; p : piece_type; dc : integer; dr : integer) return boolean;
 	-- The square never rotates (project decision)
-	function Can_rotate(b : model_board_type; p : piece_type) return boolean;
+	function Rotation_allowed(b : model_board_type; p : piece_type) return boolean;
 	function To_piece(shape : shape_type; w : wide_blocks_type) return piece_type;
 
 end package;
@@ -152,7 +152,7 @@ package body tb_tetris_model is
 		return Fits(b, Moved(p, dc, dr));
 	end function;
 
-	function Can_rotate(b : model_board_type; p : piece_type) return boolean is
+	function Rotation_allowed(b : model_board_type; p : piece_type) return boolean is
 	begin
 		return p.shape /= SHAPE_SQUARE and Fits(b, Rotated(p));
 	end function;

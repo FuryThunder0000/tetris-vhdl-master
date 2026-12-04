@@ -230,6 +230,22 @@ confirming `CLOCK_50 = PIN_AD15`.
   now matches real pins.
 - Still to do on the board: check that the buttons move and drop the piece.
 
+## Step 7 results (`step-07-collisions`, task 11)
+
+- `CanMove_Signals` confirmed correct, no change: for each of the 4 blocks, left/right
+  test the wall and the neighbouring cell, down tests the floor and the cell below.
+- `sim/tb_Tetris_Datapath_moves`: model-based random play. 400 pieces with random
+  shapes; half get random moves, half are played where they land lowest (fills rows);
+  each is dropped and merged, complete rows are removed bottom-up, and a blocked spawn
+  clears the board. Before every action the four `CAN_*` flags are compared with the
+  model (about 10,500 checks), and all 200 cells after every lock.
+- Coverage counters show every refusal reason was exercised: left wall about 1,600,
+  left cell about 1,100, right wall about 1,100, right cell about 1,100, floor 65, cell
+  below about 2,700; 10 rows cleared, 12 restarts. Two injected bugs (left neighbour
+  ignored, floor one row too high) are both caught.
+- Rotation checks are built in (`CHECK_ROTATION` generic) and switched on in Step 9.
+- Design unchanged since Step 6 (same compile result).
+
 ## Open questions (waiting for answers)
 
 5. Square rotation (Step 9).
