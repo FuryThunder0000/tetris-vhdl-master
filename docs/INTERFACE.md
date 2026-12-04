@@ -8,6 +8,11 @@ Bit widths for integer and record types are the widths Quartus infers from the r
 
 ## 1. Block diagram
 
+Drawn version: `docs/img/block_diagram.png` (regenerate with
+`python docs/img/block_diagram.py docs/img/block_diagram.png`).
+
+![Block diagram](img/block_diagram.png)
+
 ```
                  SW17 ──► reset_sync ──► RESET_N (all blocks)
  CLOCK_50 ──────────────────────────────► clock  (all blocks, the only clock)
