@@ -170,6 +170,10 @@ begin
 	end process;
 	
 	
+	-- Row check, started after every lock: scan from row 19 up to row 0.
+	-- On a complete row: pulse REMOVE_ROW (the rows above move down one)
+	-- and check the SAME row again, since the row that moved into it may be
+	-- complete too. Move up only when the current row is not complete.
 	Row_check : process(CLOCK, RESET_N)
 	begin
 	
@@ -177,6 +181,7 @@ begin
 			REMOVE_ROW            <= '0';
 			row_check_state       <= IDLE;
 			row_check_ack         <= '0';
+			row_check_counter     <= BOARD_ROWS - 1;
 			
 		elsif rising_edge(CLOCK) then
 			REMOVE_ROW        <= '0';

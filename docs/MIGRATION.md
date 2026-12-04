@@ -246,6 +246,21 @@ confirming `CLOCK_50 = PIN_AD15`.
 - Rotation checks are built in (`CHECK_ROTATION` generic) and switched on in Step 9.
 - Design unchanged since Step 6 (same compile result).
 
+## Step 8 results (`step-08-row-clear`, task 12)
+
+- The row-check FSM (`IDLE`, `CHECKING_ROW`, `WAIT_ROW_REMOVAL`) already scans from
+  row 19 to row 0, pulses `REMOVE_ROW` on a complete row, re-checks the same row, moves
+  up only when the row is not complete, and returns to `IDLE` (D3). Changes: a reset
+  value for `row_check_counter` and a comment describing the algorithm.
+- `sim/tb_Tetris_Controller_rows`: Controller + a row model that behaves like the
+  Datapath. The pass criterion is the specification itself: after the check, no row is
+  complete, the incomplete rows keep their order packed at the bottom, the number of
+  `REMOVE_ROW` pulses equals the number of complete rows, and `REMOVE_ROW` never hits an
+  incomplete row. 11 cases: none, 1, 2, 3 and 4 stacked rows, non-adjacent rows
+  (19, 17, 10), two pairs around a gap, 4 rows in the middle, the top row, top and
+  bottom, every row. Moving up after a removal instead of re-checking is caught.
+- Compile: 4,644 LEs, worst setup slack 6.946 ns.
+
 ## Open questions (waiting for answers)
 
 5. Square rotation (Step 9).

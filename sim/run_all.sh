@@ -33,6 +33,7 @@ TESTBENCHES=(
 	tb_Tetris_Datapath_View
 	tb_Tetris_Datapath_moves
 	tb_Tetris_Controller
+	tb_Tetris_Controller_rows
 	tb_Tetris_Game
 )
 
