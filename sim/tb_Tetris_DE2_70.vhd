@@ -2,7 +2,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use std.env.all;
 
--- Top-level testbench: Tetris_DE2_70 (test pattern on) driving a model of
+-- Top-level testbench: Tetris_DE2_70 (test pattern on SW16) driving a model of
 -- the ADV7123 video DAC, as described in its datasheet (Rev. D):
 --   * R, G, B, BLANK and SYNC are latched on the rising edge of CLOCK;
 --   * the analog outputs follow after a pipeline delay of one clock;
@@ -18,8 +18,11 @@ use std.env.all;
 --      timing is exact: front porch 16 px, sync 96 px, back porch 48 px,
 --      640 visible px; vertical front porch 10 lines, sync 2, back porch 33,
 --      480 visible lines.
---   5. The test pattern comes out of the DAC: white frame on the first and
---      last visible pixels, yellow second colour bar.
+--   5. With SW16 up, the test pattern comes out of the DAC: white frame on
+--      the first and last visible pixels, yellow second colour bar.
+--   6. After two frames SW16 goes down (during vertical blanking): the next
+--      frame is the game screen (red outline at x = 8 from y = 8 to 408,
+--      black at x = 0 and x = 300).
 
 entity tb_Tetris_DE2_70 is
 end entity;
@@ -33,7 +36,7 @@ architecture Sim of tb_Tetris_DE2_70 is
 
 	signal clock_50    : std_logic := '0';
 	signal key         : std_logic_vector(3 downto 0) := "1111";
-	signal sw          : std_logic_vector(17 downto 0) := (17 => '1', others => '0');
+	signal sw          : std_logic_vector(17 downto 0) := (17 => '1', 16 => '1', others => '0');
 	signal vga_r       : std_logic_vector(9 downto 0);
 	signal vga_g       : std_logic_vector(9 downto 0);
 	signal vga_b       : std_logic_vector(9 downto 0);
@@ -45,6 +48,7 @@ architecture Sim of tb_Tetris_DE2_70 is
 	signal running     : boolean := true;
 	signal checking    : boolean := false;
 	signal pattern_seen : natural := 0;    -- pattern pixels checked at the DAC output
+	signal game_seen    : natural := 0;    -- game-screen pixels checked at the DAC output
 
 	-- DAC model
 	signal dac_in      : std_logic_vector(30 downto 0);   -- R & G & B & BLANK_N, as latched
@@ -76,7 +80,6 @@ begin
 	clock_50 <= not clock_50 after CLK_PERIOD/2 when running;
 
 	dut : entity work.Tetris_DE2_70
-		generic map (TEST_PATTERN => true)
 		port map (
 			CLOCK_50 => clock_50, KEY => key, SW => sw,
 			VGA_R => vga_r, VGA_G => vga_g, VGA_B => vga_b,
@@ -159,7 +162,7 @@ begin
 		wait for 2 * LINE_TIME;
 		checking <= true;
 
-		while frames < 2 loop
+		while frames < 3 loop
 			wait on dac_active, vga_hs, vga_vs;
 
 			if dac_active'event and dac_active = '0' then
@@ -213,6 +216,9 @@ begin
 						Fail(integer'image(act_lines) & " visible lines in a frame");
 					end if;
 					frames := frames + 1;
+					if frames = 2 then
+						sw(16) <= '0';   -- game screen from the next frame on
+					end if;
 				end if;
 				act_lines := 0;
 				t_vs_fall := now;
@@ -228,10 +234,11 @@ begin
 		end loop;
 
 		running <= false;
-		if errors.Value = 0 and lines_checked >= 960 and v_back_checked >= 2 and pattern_seen > 2000 then
+		if errors.Value = 0 and lines_checked >= 960 and v_back_checked >= 2 and pattern_seen > 2000 and game_seen > 1000 then
 			report "tb_Tetris_DE2_70: PASS (" & integer'image(frames) & " frames, "
 				& integer'image(lines_checked) & " lines measured at the connector, "
-				& integer'image(pattern_seen) & " pattern pixels checked at the DAC output)" severity note;
+				& integer'image(pattern_seen) & " pattern pixels and " & integer'image(game_seen)
+				& " game-screen pixels checked at the DAC output)" severity note;
 		else
 			report "tb_Tetris_DE2_70: FAIL with " & integer'image(errors.Value) & " errors, "
 				& integer'image(lines_checked) & " lines measured, "
@@ -244,6 +251,9 @@ begin
 	pattern_check : process
 		constant WHITE  : std_logic_vector(29 downto 0) := (others => '1');
 		constant YELLOW : std_logic_vector(29 downto 0) := (29 downto 10 => '1', others => '0');
+		constant RED    : std_logic_vector(29 downto 0) := (29 downto 20 => '1', others => '0');
+		constant BLACK  : std_logic_vector(29 downto 0) := (others => '0');
+		variable g_seen : natural := 0;
 		variable x, y   : integer := -1;
 		variable seen   : natural := 0;
 	begin
@@ -251,7 +261,22 @@ begin
 		loop
 			wait until rising_edge(vga_clk);
 			wait for 1 ns;
-			if dac_active = '1' then
+			if dac_active = '1' and sw(16) = '0' then
+				-- game screen (SW16 went down during the previous vertical blanking)
+				if x < 0 then x := 0; else x := x + 1; end if;
+				if x = 8 and y >= 8 and y <= 408 then
+					if dac_out(30 downto 1) /= RED then
+						Fail("game screen: outline pixel (8," & integer'image(y) & ") is not red at the DAC output");
+					end if;
+					g_seen := g_seen + 1;
+				elsif x = 0 or x = 300 then
+					if dac_out(30 downto 1) /= BLACK then
+						Fail("game screen: pixel (" & integer'image(x) & "," & integer'image(y) & ") is not black");
+					end if;
+					g_seen := g_seen + 1;
+				end if;
+				game_seen <= g_seen;
+			elsif dac_active = '1' then
 				if x < 0 then x := 0; else x := x + 1; end if;
 				if x = 0 or x = 639 then
 					if dac_out(30 downto 1) /= WHITE then

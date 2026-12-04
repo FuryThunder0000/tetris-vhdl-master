@@ -23,12 +23,11 @@ use work.vga_package.all;
 --   all active low, through a 2-flop synchroniser, no edge detection: the
 --   Controller acts on them only on its move_time pulse.
 --   SW17 = global reset (up = reset).
+--   SW16 = video test pattern (up = colour bars instead of the game; the
+--          game keeps running underneath). For checking the monitor and
+--          the DAC on the board.
 
 entity Tetris_DE2_70 is
-	generic
-	(
-		TEST_PATTERN        : boolean := false  -- true: Step 1 colour bars instead of the View
-	);
 	port
 	(
 		CLOCK_50            : in  std_logic;
@@ -65,6 +64,8 @@ architecture RTL of Tetris_DE2_70 is
 	signal view_color         : color_type;
 	signal pattern_color_r    : color_type;
 	signal pixel_color        : color_type;
+	signal sw_sync            : std_logic_vector(0 downto 0);   -- SW16, synchronised
+	signal test_pattern_on    : std_logic;
 	signal hs_d               : std_logic;
 	signal vs_d               : std_logic;
 	signal active_d           : std_logic;
@@ -156,6 +157,14 @@ begin
 	button_right  <= not key_sync(1);
 	button_rotate <= not key_sync(0);
 
+	-- SW16: test pattern select (a slide switch, so no debounce is needed;
+	-- a change takes effect on the next pixel, possibly mid-frame).
+	switch_synchroniser : entity work.Synchroniser
+		generic map (WIDTH => 1)
+		port map (CLOCK => clock, D => SW(16 downto 16), Q => sw_sync);
+
+	test_pattern_on <= sw_sync(0);
+
 
 	reset_sync : process(clock)
 	begin
@@ -234,7 +243,7 @@ begin
 		end if;
 	end process;
 
-	pixel_color <= pattern_color_r when TEST_PATTERN else view_color;
+	pixel_color <= pattern_color_r when (test_pattern_on = '1') else view_color;
 
 
 	-- Output stage. RGB is forced to black outside the visible area.
