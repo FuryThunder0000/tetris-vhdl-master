@@ -82,6 +82,7 @@ gets its own branch, cut from the tip of the previous step, and is never merged 
 | 6 | Phase 2 inputs | Task-list version (task 15): KEY buttons, no edge detection, moves only on `move_time` (10 ticks), KEY2 held = faster fall; plus a 2-flop synchroniser per button. Mapping KEY3 left, KEY2 down/accelerate, KEY1 right, KEY0 rotate. The richer scheme (auto-repeat, rotate on press, switch actions, 8-bit `buttons` vector) moves to Phase 3 with the gamepad; hard drop, hold and pause are not planned unless requested. |
 | 5b | Square rotation | The square does not rotate (`CAN_ROTATE = 0`, `ROTATE` ignored) |
 | 7 | Game over | Any KEY restarts (`CLEAR` then `NEW_PIECE`); the View shows game over with a white border |
+| 8 | Test pattern | On SW16 (up = colour bars, down = game) instead of a generic, so one bitstream gives both |
 
 ## Step 1 results (`step-01-vga-cleanup`)
 
@@ -380,6 +381,65 @@ Checked against the ADV7123 datasheet (Rev. D) supplied by the user:
     "front porch 580 ns at the connector, expected 640 ns".
 - Compile: 5,636 LEs (8 %), 1,392 registers, worst setup slack 5.686 ns, hold 0.391 ns.
   Same 21 benign "power up to High" registers as in Step 11, no new warning.
+
+## Step 12 results (`step-12-freeze`, minimal playable version)
+
+No new game features from here on: this step reviews, tests and documents.
+
+- Code review for the freeze: the only leftovers of the framebuffer design were
+  `xy_coord_type` (used only by files in `legacy/`) and a commented-out `use` clause;
+  both removed.
+- Test pattern on **SW16** (decision 8) instead of the `TEST_PATTERN` generic: one
+  bitstream gives both screens. SW16 goes through a 2-flop synchroniser.
+  `tb_Tetris_DE2_70` now drives SW16 and, after two pattern frames, switches it off
+  and checks the game screen at the DAC output (red outline at x = 8, black at x = 0
+  and 300).
+- New testbench `tb_Tetris_Random_Play`: Controller + Datapath play 100 full games.
+  A player places 2 pieces in 3 with a greedy search on the model (rotation and column
+  scored by rows, height, holes and bumpiness) and presses random buttons for the
+  third, then restarts after each game over. Every command is checked against
+  `tb_tetris_model` (legal moves only, `MERGE` only when the piece cannot fall,
+  `REMOVE_ROW` only on a complete row, no complete row left at the next fall,
+  `CLEAR` only to end a game over, then `NEW_PIECE`), the four `CAN_*` flags on every
+  cycle, and all 200 cells after every board change. Default seed: 4,562 pieces,
+  613 rows removed (up to 3 at once), 1,027 board comparisons; a second seed removed
+  4 rows at once.
+- **Bug found and fixed (Step 11 spawn check).** After a lock, the move pulse comes
+  one cycle after the spawn, so a held left/right/rotate KEY moved the new piece
+  before the blocked-spawn check, which then tested the moved piece. A free spawn
+  could end the game (the testbench's first failure: game over for a piece whose
+  spawn position could fall), and a blocked spawn could escape sideways. Fix in
+  `Tetris_Controller`: the new piece neither moves nor falls until its spawn check,
+  at most one 10 ms tick later. With the Step 11 Controller the testbench fails in
+  the first game; the testbench also checks that the first command of every piece
+  never moves it out of a blocked spawn.
+- Known limitation (Step 11) measured: a spawn that overlaps the stack but can still
+  fall is not game over. It happened 0 times in 4,562 pieces with the default seed and
+  2 times in 4,556 with the second seed.
+- `docs/INTERFACE.md` rewritten for the DE2-70 design (block diagram, types, clock and
+  enables, all entities, video pipeline latencies, Controller timing, controls, pins).
+  The DE1 reference moved to `legacy/INTERFACE_DE1.md`.
+- Timing and resource review (task 31, Quartus 13.0 SP1, slow model unless noted):
+
+  | Item | Result |
+  |---|---|
+  | Logic | 5,679 LEs (8 %), 1,400 registers + 34 I/O registers; no RAM, PLL or multiplier |
+  | By module | Datapath 5,319 LEs / 1,241 registers (the board and its 200:1 multiplexers), Controller 156 (with LFSR), View 90, VGA_Timing 42, top 68, synchronisers 11 |
+  | Fmax `CLOCK_50` | 67.7 MHz (50 MHz needed) |
+  | Worst setup | 5.232 ns: `falling_piece` -> `CAN_MOVE_RIGHT` lookup -> Controller `MOVE_RIGHT` |
+  | View board read (`v_cell` -> CellQuery -> `COLOR`) | 6.106 ns slack against one 20 ns clock, although it has a full 40 ns pixel: no multicycle constraint needed |
+  | Hold | 0.391 ns (slow), 0.215 ns (fast) |
+  | Unconstrained paths | none |
+  | VGA pins clock-to-output | 5.54 to 5.60 ns (slow), 3.16 to 3.22 ns (fast), at most 0.06 ns apart: about 20 ns setup and 20 ns hold at the ADV7123 (needs 0.2 / 1.5 ns). Recorded in the `.sdc` as the reason for the VGA false path |
+  | Critical warnings | the same benign "power up to High" group as Step 11 |
+
+  SignalTap is not used yet; it is only needed if the board test shows a problem the
+  simulations do not.
+- `docs/BOARD_TEST.md`: programming steps from the DE2-70 manual (JTAG, RUN/PROG on
+  RUN), then the checks in order: test pattern, game screen, controls, rows, game over,
+  reset, and what to send back when something is wrong.
+- Final state: 14 testbenches pass; the `.sof` is built from commit `7b8d228`.
+- Not done yet: the board test itself (task 33). The board is not connected.
 
 ## Open questions (waiting for answers)
 
