@@ -59,19 +59,50 @@ gets its own branch, cut from the tip of the previous step, and is never merged 
 | D5 | Step 4: falling piece not written into the board | Confirmed: `CellQuery` overlays it, `MERGE` writes it | Holds. But the reset piece is `PIECE_SQUARE` **without** the spawn offset, so after reset the first piece is always a square in the top-left corner. |
 | D6 | 50 MHz game clock | 50 MHz comes from `PLL.c1`, not from `CLOCK_50`; the reset synchroniser runs on `CLOCK_50`, so `RESET_N` is asynchronous to the logic it resets | Step 1 moves everything onto `CLOCK_50` and synchronises reset on that clock. |
 | D7 | Old active area 512x480 | `VGA_Timing` uses 800 x 527 total (vertical front porch 11 and back porch 34; standard is 10 and 33, total 525), about 59.3 Hz. Its registered state machine is off by one: 513 active pixels per line (x reaches 512) and 481 active lines (y reaches 480). | Step 1 rewrites `VGA_Timing` with standard counters. |
-| D8 | `blank` is an "active display flag" | Old `BLANK = '1'` means blanking (outside the active area) | I will keep the old meaning (`blank = '1'` outside the active area, so `VGA_BLANK_N = not blank`) unless you prefer the opposite. |
+| D8 | `blank` is an "active display flag" | Old `BLANK = '1'` means blanking (outside the active area) | Resolved in Step 1: the new `VGA_Timing` outputs `ACTIVE` (`'1'` inside the visible area) and `VGA_BLANK_N <= active`, as in your reference design. |
 | D9 | `CLEAR` exists | Controller ties `CLEAR <= '0'`; nothing ever clears the board | Step 11 drives it. |
 | D10 | `NEW_PIECE_TYPE` | It is a full `piece_type` record (shape plus 4 block positions, 43 bits), not just a shape | Kept as is. |
 | D11 | Buttons | `KEY` goes straight into the Controller with no synchroniser | Step 6 adds 2-flop synchronisers (the Step 13 `Synchroniser`). |
 | D12 | `.qsf` file list | Case mismatches with the real file names: `VGA_package.vhd` vs `vga_package.vhd`, `VGA_Framebuffer.vhd` vs `VGA_FrameBuffer.vhd` (works on Windows only). References to missing files: `Tetris_DE1.dpf`, `../../Temp/testfpga2/signal_tap.stp`. `ram.qip` is empty and unreferenced. | Fixed in the Step 1 `.qsf` rewrite. |
-| D13 | Portable VHDL | `'high` on scalar objects (`fall_speed'high`, `rnd_count_r'high`, `counter'high`) is accepted by Quartus but rejected by GHDL in every standard. Expressions in port maps (`not(KEY(3))`) need VHDL-2008. | Fixed in each file as it is touched. Simulation will use `--std=08`. |
+| D13 | Portable VHDL | `'high` on scalar objects (`fall_speed'high`, `rnd_count_r'high`, `counter'high`) is accepted by Quartus but rejected by GHDL in every standard. Expressions in port maps (`not(KEY(3))`) need VHDL-2008. `Tetris_Datapath` also wrapped a 2-D `others` aggregate in an extra pair of parentheses, which GHDL rejects without `-frelaxed`. | All fixed in Step 1 without behaviour changes (subtypes in the Controller, constant in the top level, intermediate button signals, aggregate parentheses removed). The design is VHDL-93; testbenches use `--std=08`. |
 | D14 | Square rotation | `PIECE_SQUARE` uses a corner as the pivot, so rotation moves the square by one cell | Open question 5. |
 | D15 | Geometry "20 px cells with 1 px gap" | 19 x 19 px blocks on a 20 px pitch; gap lines at x = 8 + 20k and y = 8 + 20k; the red border lies on the outer gap lines (8..208, 8..408) | Step 2 reproduces this exactly. |
 
+## Decisions
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Resolution | 640x480 @ 60 Hz, standard timing (800 x 525, 25 MHz) |
+| 2 | Project name | Renamed to `Tetris_DE2_70` (entity, top file, `.qpf`, `.qsf`, `.sdc`) |
+| 3 | Pixel clock | Toggle flip-flop on `CLOCK_50` gives the 25 MHz `pixel_tick` enable; `VGA_CLK` is a second toggle register on an output pin |
+| 4 | Temporary inputs | KEY3 = left, KEY2 = down (soft drop), KEY1 = right, KEY0 = rotate, all active low. SW0 = start/pause, SW1 = hard drop, SW2 = hold, SW3 = spare, SW17 = global reset. Left/right/down auto-repeat; rotate on the press edge only; any switch change is one action (synchroniser + debounce + edge detector). An 8-bit `buttons` vector (0 left, 1 right, 2 down, 3 up/hard drop, 4 rotate, 5 hold, 6 start/pause, 7 spare) is built by one module, so the gamepad later replaces only that module. |
+| 5 | Blanking signal | `ACTIVE = '1'` inside the visible area; `VGA_BLANK_N <= active` |
+| - | SW17 polarity | Chosen in Step 1: SW17 **up** (logic 1) holds the design in reset; down = run |
+
+## Step 1 results (`step-01-vga-cleanup`)
+
+- Pins: Terasic DE2-70 user manual v1.01, Tables 5.1, 5.2, 5.5, 5.11. The text of
+  Table 5.5 came out of the PDF with misaligned rows; `CLOCK_50 = PIN_AD15` follows the
+  row order and the description column, and the fitter confirms AD15 is a dedicated clock
+  input (it drives global clock GCLK14).
+- `SW[7]` is on the nCEO dual-purpose pin (AD25), so the `.qsf` releases nCEO as regular
+  I/O after configuration.
+- ADV7123: `VGA_BLANK_N <= active` (from your reference design), `VGA_SYNC_N <= '0'`
+  (no sync on green), RGB forced to 0 outside the visible area, `VGA_CLK` rising halfway
+  through each pixel. **Not checked against the ADV7123 datasheet**: analog.com refused
+  the download from this machine.
+- Compile (Quartus 13.0 SP1, EP2C70F896C6): 0 errors, 34 warnings; 89 LEs, 61 registers,
+  58 pins, no PLL. Worst setup slack 13.482 ns, hold 0.391 ns (slow model). The Controller
+  and Datapath are synthesised away for now because the View stub does not read
+  `CELL_CONTENT` and nothing else uses their outputs.
+- `sim/tb_VGA_Timing` passes: HSYNC 32 us / 96 px low / falls at x = 656, VSYNC 16.8 ms /
+  2 lines low / falls at y = 490, 640 x 480 active, x 0..639, y 0..479.
+
 ## Open questions (waiting for answers)
 
-1. Resolution: keep the 512x480 active area or use 640x480?
-2. Keep `Tetris_DE1` as the top-level and project name, or rename it?
-3. 25 MHz pixel clock: toggle-flop divider on 50 MHz, or regenerate the PLL?
-4. DE2-70 button, switch and gamepad header mapping, and where to take the pin file from.
 5. Square rotation (Step 9).
+6. The new input scheme adds hard drop, hold and start/pause. The game has none of these
+   yet: add them as new steps, or wire only the existing four actions for now?
+7. "Down (soft drop) with auto-repeat": today `BUTTON_DOWN` makes gravity faster
+   (fall period 10 ticks instead of 50) while held. Keep that, or make each repeat a
+   one-row `MOVE_DOWN`?
