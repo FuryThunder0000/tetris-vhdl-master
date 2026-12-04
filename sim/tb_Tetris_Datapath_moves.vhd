@@ -19,12 +19,14 @@ use work.tb_tetris_model.all;
 -- rotation: outside the board, onto a filled cell, square piece.
 --
 -- Step 7 (collisions): CHECK_ROTATION = false.
--- Step 9 (rotation):   CHECK_ROTATION = true.
+-- Step 9 (rotation):   CHECK_ROTATION = true (default). Every rotating shape
+-- must also be seen rotating, refused at a board edge and refused by a
+-- filled cell; all 200 cells are compared after every rotation.
 
 entity tb_Tetris_Datapath_moves is
 	generic
 	(
-		CHECK_ROTATION : boolean  := false;
+		CHECK_ROTATION : boolean  := true;
 		PIECES_TO_PLAY : positive := 400
 	);
 end entity;
@@ -84,6 +86,9 @@ begin
 		variable cov_left_wall, cov_left_cell, cov_right_wall, cov_right_cell : natural := 0;
 		variable cov_floor, cov_below, cov_rot_out, cov_rot_cell, cov_rot_square : natural := 0;
 		variable cov_rot_ok : natural := 0;
+		variable cov_rot_wall, cov_rot_floor, cov_rot_top : natural := 0;
+		type shape_count_type is array(shape_type) of natural;
+		variable shape_rot_ok, shape_rot_out, shape_rot_cell : shape_count_type := (others => 0);
 
 		procedure Fail(msg : string) is
 		begin
@@ -153,9 +158,25 @@ begin
 				if (can_rotate = '1') /= exp then Fail("CAN_ROTATE wrong for " & Piece_text); end if;
 				if m_piece.shape = SHAPE_SQUARE then cov_rot_square := cov_rot_square + 1;
 				elsif not exp then
-					if Outside(Rotated(m_piece)) then cov_rot_out := cov_rot_out + 1;
-					else cov_rot_cell := cov_rot_cell + 1; end if;
-				else cov_rot_ok := cov_rot_ok + 1;
+					if Outside(Rotated(m_piece)) then
+						cov_rot_out := cov_rot_out + 1;
+						shape_rot_out(m_piece.shape) := shape_rot_out(m_piece.shape) + 1;
+						for i in 0 to BLOCKS_PER_PIECE-1 loop
+							if Rotated(m_piece)(i).col < 0 or Rotated(m_piece)(i).col > BOARD_COLUMNS-1 then
+								cov_rot_wall := cov_rot_wall + 1; exit;
+							elsif Rotated(m_piece)(i).row > BOARD_ROWS-1 then
+								cov_rot_floor := cov_rot_floor + 1; exit;
+							elsif Rotated(m_piece)(i).row < 0 then
+								cov_rot_top := cov_rot_top + 1; exit;
+							end if;
+						end loop;
+					else
+						cov_rot_cell := cov_rot_cell + 1;
+						shape_rot_cell(m_piece.shape) := shape_rot_cell(m_piece.shape) + 1;
+					end if;
+				else
+					cov_rot_ok := cov_rot_ok + 1;
+					shape_rot_ok(m_piece.shape) := shape_rot_ok(m_piece.shape) + 1;
 				end if;
 			end if;
 			checks := checks + 1;
@@ -207,6 +228,7 @@ begin
 						Pulse(rotate);
 						m_piece := To_piece(m_piece.shape, Rotated(m_piece));
 						actions := actions + 1;
+						Check_cells;   -- the rotated position itself, not only the flag
 					end if;
 			end case;
 		end procedure;
@@ -320,9 +342,19 @@ begin
 				& ", right wall/cell " & integer'image(cov_right_wall) & "/" & integer'image(cov_right_cell)
 				& ", floor/below " & integer'image(cov_floor) & "/" & integer'image(cov_below));
 		end if;
-		if CHECK_ROTATION and (cov_rot_out = 0 or cov_rot_cell = 0 or cov_rot_square = 0 or cov_rot_ok = 0) then
-			Fail("rotation coverage hole: outside/cell/square/ok " & integer'image(cov_rot_out) & "/"
-				& integer'image(cov_rot_cell) & "/" & integer'image(cov_rot_square) & "/" & integer'image(cov_rot_ok));
+		if CHECK_ROTATION then
+			if cov_rot_wall = 0 or cov_rot_floor = 0 or cov_rot_cell = 0 or cov_rot_square = 0 or cov_rot_ok = 0 then
+				Fail("rotation coverage hole: wall/floor/cell/square/ok " & integer'image(cov_rot_wall) & "/"
+					& integer'image(cov_rot_floor) & "/" & integer'image(cov_rot_cell) & "/"
+					& integer'image(cov_rot_square) & "/" & integer'image(cov_rot_ok));
+			end if;
+			for sh in shape_type loop
+				if sh /= SHAPE_SQUARE and (shape_rot_ok(sh) = 0 or shape_rot_out(sh) = 0 or shape_rot_cell(sh) = 0) then
+					Fail("rotation coverage hole for " & shape_type'image(sh) & ": ok/edge/cell "
+						& integer'image(shape_rot_ok(sh)) & "/" & integer'image(shape_rot_out(sh)) & "/"
+						& integer'image(shape_rot_cell(sh)));
+				end if;
+			end loop;
 		end if;
 
 		running <= false;
@@ -333,7 +365,8 @@ begin
 				& "  refusals: left wall " & integer'image(cov_left_wall) & ", left cell " & integer'image(cov_left_cell)
 				& ", right wall " & integer'image(cov_right_wall) & ", right cell " & integer'image(cov_right_cell)
 				& ", floor " & integer'image(cov_floor) & ", cell below " & integer'image(cov_below) & LF
-				& "  rotation: outside " & integer'image(cov_rot_out) & ", onto cell " & integer'image(cov_rot_cell)
+				& "  rotation refused: wall " & integer'image(cov_rot_wall) & ", floor " & integer'image(cov_rot_floor)
+				& ", top " & integer'image(cov_rot_top) & ", onto cell " & integer'image(cov_rot_cell)
 				& ", square " & integer'image(cov_rot_square) & ", allowed " & integer'image(cov_rot_ok) severity note;
 		else
 			report "tb_Tetris_Datapath_moves: FAIL with " & integer'image(errors) & " errors" severity failure;

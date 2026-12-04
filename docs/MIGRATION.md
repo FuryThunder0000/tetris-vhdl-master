@@ -79,6 +79,8 @@ gets its own branch, cut from the tip of the previous step, and is never merged 
 | 5 | Blanking signal | `ACTIVE = '1'` inside the visible area; `VGA_BLANK_N <= active` |
 | - | SW17 polarity | Chosen in Step 1: SW17 **up** (logic 1) holds the design in reset; down = run |
 | 6 | Phase 2 inputs | Task-list version (task 15): KEY buttons, no edge detection, moves only on `move_time` (10 ticks), KEY2 held = faster fall; plus a 2-flop synchroniser per button. Mapping KEY3 left, KEY2 down/accelerate, KEY1 right, KEY0 rotate. The richer scheme (auto-repeat, rotate on press, switch actions, 8-bit `buttons` vector) moves to Phase 3 with the gamepad; hard drop, hold and pause are not planned unless requested. |
+| 5b | Square rotation | The square does not rotate (`CAN_ROTATE = 0`, `ROTATE` ignored) |
+| 7 | Game over | Any KEY restarts (`CLEAR` then `NEW_PIECE`); the View shows game over with a white border |
 
 ## Step 1 results (`step-01-vga-cleanup`)
 
@@ -261,6 +263,29 @@ confirming `CLOCK_50 = PIN_AD15`.
   bottom, every row. Moving up after a removal instead of re-checking is caught.
 - Compile: 4,644 LEs, worst setup slack 6.946 ns.
 
+## Step 9 results (`step-09-rotation`, task 13)
+
+- Rotation stays clockwise around block 0: `col' = pc - (row - pr)`,
+  `row' = pr + (col - pc)` (rows grow downwards). New `RotatedBlocks` process computes
+  the 4 rotated blocks once; both `CAN_ROTATE` and `NextFallingPiece` use it.
+- `CAN_ROTATE` is real (was hard-wired to `'1'`): `'0'` if a rotated block is outside
+  the board (sides, floor or above row 0) or on a filled cell.
+- Square (decision 5): `CAN_ROTATE = '0'` and `ROTATE` is ignored for `SHAPE_SQUARE`.
+  A 2x2 square has no centre cell, so no integer pivot keeps it in place.
+- `NextFallingPiece` is range-safe: moves and rotations are computed in a wider range
+  (`wide_pos_type`) and applied only if the whole piece stays inside the board, so a
+  command issued at a wall can no longer produce out-of-range positions (Step 3 finding).
+- Behaviour to know: a piece touching row 0 cannot rotate if a block would go above the
+  board (for example a freshly spawned T); it can once it has fallen one row.
+- `sim/tb_Tetris_Datapath_moves` now runs with `CHECK_ROTATION = true`: about 6,700
+  allowed rotations, refusals at the wall (about 680), floor (5), top (about 1,100) and
+  onto cells (about 900), square refused about 1,500 times, every rotating shape seen
+  allowed, refused at an edge and refused by a cell, all 200 cells compared after every
+  rotation. Caught mutations: `CAN_ROTATE` hard-wired to `'1'`, counter-clockwise
+  formula, square allowed to rotate.
+- Compile: 5,599 LEs (+950 for the rotation checks), worst setup slack 5.345 ns (Datapath
+  collision logic -> Controller `NEW_PIECE_TYPE`).
+
 ## Open questions (waiting for answers)
 
-5. Square rotation (Step 9).
+None at the moment.
