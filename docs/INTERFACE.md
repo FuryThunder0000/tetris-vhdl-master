@@ -1,19 +1,42 @@
-# Interface reference (baseline, before migration)
+# Interface reference (DE2-70, pixel-scan video)
 
-Derived from the source on branch `main` (commit `fe33d16`), not from older documentation.
-This file describes the design **as it is today** (DE1, framebuffer video). It will be
-updated at the end of the migration (Step 12) to describe the DE2-70 design.
+Derived from the source on branch `step-12-freeze`. It describes the design as it is
+now; the original DE1 design is described in `legacy/INTERFACE_DE1.md`, and
+`docs/MIGRATION.md` records how one became the other.
 
 Bit widths for integer and record types are the widths Quartus infers from the ranges.
 
-## 1. Shared types
+## 1. Block diagram
+
+```
+                 SW17 ──► reset_sync ──► RESET_N (all blocks)
+ CLOCK_50 ──────────────────────────────► clock  (all blocks, the only clock)
+
+ KEY[3:0] ──► Synchroniser ──► BUTTON_* ──► Tetris_Controller ◄── TIME_10MS ── timegen
+                                               │  ▲      │
+                          MOVE_*, ROTATE, MERGE,  │  CAN_*, ROW_IS_COMPLETE
+              REMOVE_ROW, ROW_INDEX, NEW_PIECE(_TYPE), CLEAR
+                                               ▼  │      │ GAME_OVER
+                                          Tetris_Datapath │
+                                    QUERY_CELL ▲  │ CELL_CONTENT
+                                               │  ▼      ▼
+ pixel_clock ── pixel_tick ──► VGA_Timing ──► Tetris_View ──► COLOR
+                                  │ x, y, ACTIVE               │
+                                  │ HS, VS, ACTIVE             ▼
+ SW16 ──► Synchroniser ───────────┼──────────► test pattern / View select
+                                  ▼                            ▼
+                          video_align ──► video_out ──► VGA_R/G/B, VGA_BLANK_N
+                                                   └──► dac_sync_delay ──► VGA_HS, VGA_VS
+                                   vga_clk_r ──────────────────────────► VGA_CLK
+```
+
+## 2. Shared types
 
 ### `vga_package` (`vga_package.vhd`)
 
 | Name | Definition | Width |
 |---|---|---|
 | `color_type` | `std_logic_vector(11 downto 0)`; R = 11..8, G = 7..4, B = 3..0 | 12 |
-| `xy_coord_type` | `integer range 0 to 512` | 10 |
 | `COLOR_BLACK` .. `COLOR_MAGENTA` | 12-bit constants: BLACK 000, WHITE FFF, RED F00, ORANGE F80, GREEN 0F0, BLUE 00F, YELLOW FF0, CYAN 0FF, MAGENTA F0F | 12 |
 
 ### `tetris_package` (`tetris_package.vhd`)
@@ -21,109 +44,105 @@ Bit widths for integer and record types are the widths Quartus infers from the r
 | Name | Definition | Width |
 |---|---|---|
 | `BOARD_COLUMNS`, `BOARD_ROWS`, `BLOCKS_PER_PIECE` | 10, 20, 4 | constants |
-| `shape_type` | enum `SHAPE_T, SHAPE_SQUARE, SHAPE_STICK, SHAPE_L_L, SHAPE_L_R, SHAPE_DOG_L, SHAPE_DOG_R`, attribute `enum_encoding = "one-hot"` | 7 (one-hot) |
+| `shape_type` | enum `SHAPE_T, SHAPE_SQUARE, SHAPE_STICK, SHAPE_L_L, SHAPE_L_R, SHAPE_DOG_L, SHAPE_DOG_R`, `enum_encoding = "one-hot"` | 7 |
 | `board_cell_type` | record `filled : std_logic; shape : shape_type` | 8 |
 | `board_cell_array` | 2-D array `(col, row)` of `board_cell_type`, unconstrained | - |
-| `board_type` | record `cells : board_cell_array(0 to 9, 0 to 19)` | 200 x 8 = 1600 |
-| `block_pos_type` | record `col : integer range 0 to 9; row : integer range 0 to 19` | 4 + 5 = 9 |
+| `board_type` | record `cells : board_cell_array(0 to 9, 0 to 19)` | 1600 |
+| `block_pos_type` | record `col : integer range 0 to 9; row : integer range 0 to 19` | 9 |
 | `block_pos_array` | array of `block_pos_type`, unconstrained | - |
-| `piece_type` | record `shape : shape_type; blocks : block_pos_array(0 to 3)` | 7 + 36 = 43 |
-| `PIECE_T`, `PIECE_SQUARE`, `PIECE_STICK`, `PIECE_L`, `PIECE_LR`, `PIECE_DOG_L`, `PIECE_DOG_R` | piece constants, block 0 used as rotation pivot (see section 4) | - |
-| `Lookup_color(shape)` | function `shape_type -> color_type`: T yellow, SQUARE magenta, STICK orange, L_L/L_R cyan, DOG_L/DOG_R green | - |
+| `piece_type` | record `shape : shape_type; blocks : block_pos_array(0 to 3)` | 43 |
+| `PIECE_T` .. `PIECE_DOG_R` | the 7 pieces, block 0 = rotation pivot (section 6) | - |
+| `NEW_PIECE_OFFSET` | `BOARD_COLUMNS/2 - 2` = 3 columns added at spawn | constant |
+| `Lookup_color(shape)` | T yellow, SQUARE magenta, STICK orange, L_L/L_R cyan, DOG_L/DOG_R green | - |
+| `Spawn_position(piece)` | the piece with every column + `NEW_PIECE_OFFSET` (columns 3..5, rows 0..1, stick rows 0..3) | - |
 
-## 2. Clocks and reset
+## 3. Clock, reset and timing
 
-| Net | Source | Frequency | Used by |
+| Net | Source | Rate | Notes |
 |---|---|---|---|
-| `CLOCK_50` | board oscillator pin | 50 MHz | `PLL.inclk0`, `reset_sync` process |
-| `clock_vga` | `PLL.c0` (multiply 2, divide 1) | 100 MHz | `VGA_Framebuffer` and, inside it, `VGA_Timing` and `VGA_RAMDAC` |
-| `clock` | `PLL.c1` (multiply 1, divide 1) | 50 MHz | `Tetris_Controller`, `Tetris_Datapath`, `Tetris_View`, `timegen` process |
-| `RESET_N` | `SW(9)` through 2 flip-flops clocked by `CLOCK_50` | - | asynchronous active-low reset of every process in both PLL domains |
+| `clock` | `CLOCK_50` pin (`PIN_AD15`, dedicated clock input) | 50 MHz | the only clock of the design |
+| `RESET_N` | `not SW(17)` through 2 flip-flops | - | SW17 **up** = reset; asynchronous active-low reset of every process, released synchronously. Powers up as `'0'` |
+| `pixel_tick` | `pixel_clock` toggle flip-flop | 25 MHz enable | `'1'` on every second clock; every video register advances only when it is `'1'` |
+| `vga_clk_r` -> `VGA_CLK` | second toggle register, in the pin's I/O register | 25 MHz output | rises in the middle of each pixel (one clock after the video registers change); only drives the pin |
+| `time_10ms` | `timegen`: counter 0 .. 499 999 | one-cycle pulse every 10 ms | game time base |
 
-Notes:
-- The PLL compensates `c0` (`compensate_clock => "CLK0"`). The reset synchroniser runs on
-  the raw `CLOCK_50`, not on either PLL output, so `RESET_N` is asynchronous to both
-  domains it resets.
-- `VGA_Timing` divides `clock_vga` by `CLOCK_DIV = 4`: pixel rate 25 MHz.
-- Commands from `Tetris_View` (50 MHz) to `VGA_Framebuffer` (100 MHz) cross between two
-  related PLL clocks with no synchroniser; this relies on the 2:1 phase-locked ratio.
+There are no derived or gated clocks: everything is `rising_edge(clock)` with clock
+enables. The `.sdc` declares `CLOCK_50` (20 ns) and `VGA_CLK` as a divide-by-2 generated
+clock on `vga_clk_r`, and makes the KEY/SW inputs and VGA outputs false paths (the inputs
+are synchronised in logic; the outputs leave through I/O registers with half a pixel of
+margin on each side of the DAC's latching edge).
 
-## 3. Entities
+## 4. Entities
 
 Direction is from the entity's point of view.
 
-### 3.1 `Tetris_DE1` (top, `Tetris_DE1.vhd`)
+### 4.1 `Tetris_DE2_70` (top, `Tetris_DE2_70.vhd`)
 
-| Port | Dir | Type | Width | Pin use |
+| Port | Dir | Type | Width | Use |
 |---|---|---|---|---|
 | `CLOCK_50` | in | `std_logic` | 1 | 50 MHz oscillator |
-| `KEY` | in | `std_logic_vector(3 downto 0)` | 4 | push buttons, active low: KEY3 left, KEY2 right, KEY1 down (fast fall), KEY0 rotate |
-| `SW` | in | `std_logic_vector(9 downto 9)` | 1 | SW9 = `RESET_N` (switch low = reset) |
-| `VGA_R`, `VGA_G`, `VGA_B` | out | `std_logic_vector(3 downto 0)` | 4 each | DE1 resistor DAC |
-| `VGA_HS`, `VGA_VS` | out | `std_logic` | 1 each | sync, active low |
-| `SRAM_ADDR` | out | `std_logic_vector(17 downto 0)` | 18 | framebuffer SRAM |
-| `SRAM_DQ` | inout | `std_logic_vector(15 downto 0)` | 16 | framebuffer SRAM |
-| `SRAM_CE_N`, `SRAM_OE_N`, `SRAM_WE_N`, `SRAM_UB_N`, `SRAM_LB_N` | out | `std_logic` | 1 each | framebuffer SRAM |
+| `KEY` | in | `std_logic_vector(3 downto 0)` | 4 | push buttons, active low: KEY3 left, KEY2 down (faster fall), KEY1 right, KEY0 rotate |
+| `SW` | in | `std_logic_vector(17 downto 0)` | 18 | SW17 reset (up = reset), SW16 test pattern (up = colour bars); SW0..SW15 unused |
+| `VGA_R`, `VGA_G`, `VGA_B` | out | `std_logic_vector(9 downto 0)` | 10 each | ADV7123 data; 4-bit colour expanded as `c & c & c(3 downto 2)` (0 -> 0, F -> 3FF) |
+| `VGA_HS`, `VGA_VS` | out | `std_logic` | 1 each | to the connector, active low, delayed 60 ns to match the DAC |
+| `VGA_CLK` | out | `std_logic` | 1 | ADV7123 CLOCK, 25 MHz |
+| `VGA_BLANK_N` | out | `std_logic` | 1 | ADV7123 BLANK, active low: `'1'` inside the 640 x 480 visible area |
+| `VGA_SYNC_N` | out | `std_logic` | 1 | ADV7123 SYNC, constant `'0'` (no sync on green) |
 
-Internal processes:
-- `reset_sync` (`CLOCK_50`): `reset_sync_reg <= SW(9); RESET_N <= reset_sync_reg`.
-- `timegen` (`clock`, async `RESET_N`): counter 0..499 999, one-cycle `time_10ms` pulse
-  every 500 000 cycles = 10 ms at 50 MHz.
+Processes and instances:
 
-Top-level signal connectivity:
+| Name | Role |
+|---|---|
+| `key_synchroniser` (`Synchroniser`, 4 bits) | KEY[3:0]; `button_* <= not key_sync(n)` |
+| `switch_synchroniser` (`Synchroniser`, 1 bit) | SW16 -> `test_pattern_on` |
+| `reset_sync` | `reset_sync_reg <= not SW(17); RESET_N <= reset_sync_reg` |
+| `timegen` | `time_10ms` pulse every 500 000 cycles |
+| `pixel_clock` | `pixel_tick` and `vga_clk_r` toggles |
+| `vga_timing` (`VGA_Timing`) | 640 x 480 @ 60 Hz counters and syncs |
+| `video_align` | on the pixel tick: test pattern colour, and HS / VS / ACTIVE delayed by one pixel to match the View's latency |
+| `video_out` | on the pixel tick: output registers; RGB forced to black outside the visible area |
+| `dac_sync_delay` | HS / VS delayed by one pixel plus one clock (60 ns) = the ADV7123's latch and pipeline delay |
+| `controller`, `datapath`, `view` | game (sections 4.2 to 4.4) |
 
-| Signal | Type | Driver | Consumers |
-|---|---|---|---|
-| `clock_vga` | `std_logic` | `PLL.c0` | `VGA_Framebuffer.CLOCK` |
-| `clock` | `std_logic` | `PLL.c1` | Controller, Datapath, View, `timegen` |
-| `RESET_N` | `std_logic` | `reset_sync` | all entities, `timegen` |
-| `time_10ms` | `std_logic` | `timegen` | `Tetris_Controller.TIME_10MS` |
-| `not KEY(3..0)` | `std_logic` | top (inversion in port map) | `Tetris_Controller.BUTTON_LEFT/RIGHT/DOWN/ROTATE` |
-| `can_move_left`, `can_move_right`, `can_move_down`, `can_rotate` | `std_logic` | Datapath | Controller |
-| `row_is_complete` | `std_logic` | Datapath | Controller |
-| `row_index` | `integer 0..19` | Controller | Datapath |
-| `clear`, `move_left`, `move_right`, `move_down`, `rotate`, `merge`, `remove_row`, `new_piece` | `std_logic` | Controller | Datapath |
-| `new_piece_type` | `piece_type` | Controller | Datapath |
-| `redraw` | `std_logic` | Controller | View |
-| `query_cell` | `block_pos_type` | View | Datapath |
-| `query_cell_content` | `board_cell_type` | Datapath | View (`CELL_CONTENT`) |
-| `fb_clear`, `fb_draw_rect`, `fb_fill_rect`, `fb_draw_line`, `fb_flip` | `std_logic` | View | Framebuffer |
-| `fb_color` | `color_type` | View | Framebuffer |
-| `fb_x0`, `fb_y0`, `fb_x1`, `fb_y1` | `xy_coord_type` | View | Framebuffer |
-| `fb_ready` | `std_logic` | Framebuffer | View |
+Video pipeline, in pixels after `VGA_Timing` presents a pixel on `PIXEL_X` / `PIXEL_Y`:
 
-### 3.2 `Tetris_Controller` (`Tetris_Controller.vhd`), clock `clock` (50 MHz)
+| Stage | Colour | HS / VS / ACTIVE |
+|---|---|---|
+| `VGA_Timing` outputs | - | pixel n |
+| `Tetris_View.COLOR` / `pattern_color_r` | +1 | `video_align` +1 |
+| `video_out` (`rgb_r`, `active_r`, `hs_r`, `vs_r`) -> pins | +2 | +2 |
+| ADV7123 latch (VGA_CLK rise, +0.5) and pipeline (+1) | +3.5 at the connector | `dac_sync_delay` +1.5: +3.5 at the connector |
+
+### 4.2 `Tetris_Controller` (`Tetris_Controller.vhd`)
 
 | Port | Dir | Type | Width | Peer |
 |---|---|---|---|---|
-| `CLOCK` | in | `std_logic` | 1 | `clock` |
-| `RESET_N` | in | `std_logic` | 1 | top |
+| `CLOCK`, `RESET_N` | in | `std_logic` | 1 each | top |
 | `TIME_10MS` | in | `std_logic` | 1 | top `timegen` |
-| `BUTTON_LEFT`, `BUTTON_RIGHT`, `BUTTON_DOWN`, `BUTTON_ROTATE` | in | `std_logic` | 1 each | top (`not KEY(n)`, active high, not synchronised) |
+| `BUTTON_LEFT`, `BUTTON_RIGHT`, `BUTTON_DOWN`, `BUTTON_ROTATE` | in | `std_logic` | 1 each | top, active high, synchronised, levels (no edge detection) |
 | `CAN_MOVE_LEFT`, `CAN_MOVE_RIGHT`, `CAN_MOVE_DOWN`, `CAN_ROTATE` | in | `std_logic` | 1 each | Datapath |
 | `ROW_IS_COMPLETE` | in | `std_logic` | 1 | Datapath |
-| `CLEAR` | out | `std_logic` | 1 | Datapath (constant `'0'`) |
+| `CLEAR` | out | `std_logic` | 1 | Datapath, registered pulse (restart) |
 | `MOVE_DOWN`, `MOVE_LEFT`, `MOVE_RIGHT`, `ROTATE`, `MERGE`, `NEW_PIECE` | out | `std_logic` | 1 each | Datapath, registered one-cycle pulses |
 | `REMOVE_ROW` | out | `std_logic` | 1 | Datapath, registered pulse |
-| `ROW_INDEX` | out | `integer range 0 to 19` | 5 | Datapath (= `row_check_counter`) |
-| `NEW_PIECE_TYPE` | out | `piece_type` | 43 | Datapath, registered, loaded with `NEW_PIECE` |
-| `REDRAW` | out | `std_logic` | 1 | View, registered pulse |
+| `ROW_INDEX` | out | `integer range 0 to 19` | 5 | Datapath (row being checked) |
+| `NEW_PIECE_TYPE` | out | `piece_type` | 43 | Datapath, registered, valid with `NEW_PIECE` |
+| `GAME_OVER` | out | `std_logic` | 1 | View, `'1'` in `ST_GAME_OVER` |
 
-Internal behaviour:
-- `TimedFall`: `move_piece_down` pulse every `fall_speed` `TIME_10MS` ticks. `fall_speed`
-  is already a signal: 10 when `BUTTON_DOWN = '1'`, else 50.
-- `TimedMove`: `move_time` pulse every `MOVEMENT_SPEED = 20` ticks (200 ms).
-- `Controller_RTL`: on `move_piece_down`: `MOVE_DOWN` (+`REDRAW`) if `CAN_MOVE_DOWN`,
-  else `MERGE` + `NEW_PIECE` + `row_check_req`. Else on `move_time`, priority
-  rotate > left > right, each gated by its `CAN_*` flag, each with `REDRAW`.
-  `row_check_ack` also produces `REDRAW`.
-- `Row_check` FSM `IDLE / CHECKING_ROW / WAIT_ROW_REMOVAL`: starts at row 19, on a
-  complete row pulses `REMOVE_ROW` and re-checks the same row after one wait cycle,
-  otherwise decrements, ends at row 0 with `row_check_ack`.
-- `rand_shape`: integer counter `rnd_count_r`, advanced on `TIME_10MS` or while any of
-  left/right/rotate is held; mapped to a piece by a `with ... select`.
+Timing, counted in clocks from the edge where `TIME_10MS = '1'` (call it E0):
 
-### 3.3 `Tetris_Datapath` (`Tetris_Datapath.vhd`), clock `clock` (50 MHz)
+| Process | Behaviour |
+|---|---|
+| `TimedFall` | `move_piece_down` pulse (seen at E1) every `fall_speed` ticks: 50 (500 ms), or 10 (100 ms) while `BUTTON_DOWN`. When down is pressed during a slow countdown the countdown is clamped, so the first fast fall comes within 100 ms |
+| `TimedMove` | `move_time` pulse (seen at E3) every `MOVEMENT_SPEED = 10` ticks (100 ms). The 2-cycle delay after the fall pulse keeps the two from coinciding and lets the Datapath apply a fall or lock first |
+| `Controller_RTL` (game FSM) | `ST_PLAYING`: on `move_piece_down`, `MOVE_DOWN` if `CAN_MOVE_DOWN`, else lock: `MERGE` + `NEW_PIECE` (with the next random piece) + row check request + spawn check. On `move_time`, priority rotate > left > right, each only if its `CAN_*` flag is `'1'`. The new piece does not move or fall until its spawn check, done on the first tick at which the row check is idle: `CAN_MOVE_DOWN = '0'` -> `ST_GAME_OVER`. `ST_GAME_OVER`: nothing moves; a rising edge of "any button" issues `CLEAR` -> `ST_RESTART`. `ST_RESTART` (1 cycle): `NEW_PIECE`, spawn check, -> `ST_PLAYING` |
+| `Row_check` | FSM `IDLE / CHECKING_ROW / WAIT_ROW_REMOVAL`. Starts at row 19 after each lock. Complete row: `REMOVE_ROW`, one wait cycle, check the **same** row again. Otherwise move up one row; after row 0, back to `IDLE`. Duration: 20 cycles + 2 per removed row |
+| `random_generator` (`Random_Shape`) | free-running LFSR; `random_piece` is sampled when `NEW_PIECE` is issued |
+
+Reset state: `ST_PLAYING`, all pulses `'0'`, `NEW_PIECE_TYPE = PIECE_T`, row check
+`IDLE` at row 19, no spawn check pending (the reset piece starts falling at once).
+
+### 4.3 `Tetris_Datapath` (`Tetris_Datapath.vhd`)
 
 | Port | Dir | Type | Width | Peer |
 |---|---|---|---|---|
@@ -136,136 +155,130 @@ Internal behaviour:
 | `QUERY_CELL` | in | `block_pos_type` | 9 | View |
 | `CELL_CONTENT` | out | `board_cell_type` | 8 | View, combinational on `QUERY_CELL` |
 
-Internal state and processes:
-- `board : board_type` (registers). `Board_rtl` priority: `CLEAR` > `REMOVE_ROW` > `MERGE`.
-  `REMOVE_ROW`: rows `1..ROW_INDEX` take the row above, row 0 is emptied (only
-  `filled` is cleared). `MERGE`: cells under the 4 falling-piece blocks become filled with
-  the piece shape. Reset clears `filled` only.
-- `falling_piece : piece_type` (registers). `NEW_PIECE` loads `NEW_PIECE_TYPE` with
-  columns offset by `BOARD_COLUMNS/2 - 2 = 3`; otherwise takes `next_falling_piece`.
-  Reset loads `PIECE_SQUARE` **without** the column offset.
-- `NextFallingPiece` (comb.): priority `MOVE_DOWN` > `ROTATE` > `MOVE_LEFT` > `MOVE_RIGHT`.
-  Rotation about block 0: `col' = pc - (row - pr)`, `row' = pr + (col - pc)`.
-- `CanMove_Signals` (comb.): per block, wall/floor check and neighbour `filled` check.
-  `CAN_ROTATE` is hard-wired to `'1'` (TODO in the code).
-- `AffectedByMerge` (comb.): 10x20 mask of falling-piece cells.
-- `RowCheck` (comb.): AND of `filled` across row `ROW_INDEX`.
-- `CellQuery` (comb.): `board.cells(QUERY_CELL)` (200:1 mux), overridden with
-  `filled = '1'` and the falling-piece shape when any of the 4 blocks equals `QUERY_CELL`.
-  The falling piece is never written into `board` before `MERGE`.
+| Process | Behaviour |
+|---|---|
+| `Board_rtl` | `board : board_type` registers. Priority `CLEAR` > `REMOVE_ROW` > `MERGE`. `REMOVE_ROW`: rows `1 .. ROW_INDEX` take the row above, row 0 is emptied. `MERGE`: the 4 cells of the falling piece become filled with its shape. Reset and `CLEAR` empty the board (`filled` only) |
+| `FallingPiece_RTL` | `falling_piece : piece_type` registers. Never stored in the board before `MERGE`. `NEW_PIECE` loads `Spawn_position(NEW_PIECE_TYPE)`, else `next_falling_piece`. Reset loads `Spawn_position(PIECE_SQUARE)` |
+| `NextFallingPiece` (comb.) | priority `MOVE_DOWN` > `ROTATE` > `MOVE_LEFT` > `MOVE_RIGHT`; computed in a wider range and applied only if the whole piece stays inside the board; the square never rotates |
+| `RotatedBlocks` (comb.) | clockwise about block 0: `col' = pc - (row - pr)`, `row' = pr + (col - pc)` |
+| `CanMove_Signals` (comb.) | per block: wall / floor, or the neighbouring cell filled -> flag `'0'`. `CAN_ROTATE`: every rotated block inside the board and on an empty cell; always `'0'` for the square |
+| `AffectedByMerge` (comb.) | 10 x 20 mask of the falling piece's cells |
+| `RowCheck` (comb.) | AND of `filled` across row `ROW_INDEX` |
+| `CellQuery` (comb.) | `board.cells(QUERY_CELL)` (200:1 mux), replaced by `filled = '1'` and the falling piece's shape when one of its 4 blocks is at `QUERY_CELL` |
 
-### 3.4 `Tetris_View` (`Tetris_View.vhd`), clock `clock` (50 MHz)
+All `CAN_*` flags and `ROW_IS_COMPLETE` are valid one cycle after a command is applied
+(they depend only on registers), which is before the Controller next looks at them.
+
+### 4.4 `Tetris_View` (`Tetris_View.vhd`)
 
 | Port | Dir | Type | Width | Peer |
 |---|---|---|---|---|
-| `CLOCK`, `RESET_N` | in | `std_logic` | 1 each | top |
-| `REDRAW` | in | `std_logic` | 1 | Controller |
-| `FB_READY` | in | `std_logic` | 1 | Framebuffer |
-| `FB_CLEAR`, `FB_DRAW_RECT`, `FB_DRAW_LINE`, `FB_FILL_RECT`, `FB_FLIP` | out | `std_logic` | 1 each | Framebuffer, registered pulses (`FB_DRAW_LINE` never asserted) |
-| `FB_COLOR` | out | `color_type` | 12 | Framebuffer |
-| `FB_X0`, `FB_Y0`, `FB_X1`, `FB_Y1` | out | `xy_coord_type` | 10 each | Framebuffer |
-| `QUERY_CELL` | out | `block_pos_type` | 9 | Datapath (registered `query_cell_r`) |
+| `CLOCK`, `RESET_N`, `PIXEL_TICK` | in | `std_logic` | 1 each | top |
+| `PIXEL_X` | in | `integer range 0 to 799` | 10 | `VGA_Timing` |
+| `PIXEL_Y` | in | `integer range 0 to 524` | 10 | `VGA_Timing` |
+| `ACTIVE` | in | `std_logic` | 1 | `VGA_Timing` |
+| `QUERY_CELL` | out | `block_pos_type` | 9 | Datapath (from registers) |
 | `CELL_CONTENT` | in | `board_cell_type` | 8 | Datapath |
+| `GAME_OVER` | in | `std_logic` | 1 | Controller |
+| `COLOR` | out | `color_type` | 12 | top, registered, one pixel after `PIXEL_X` / `PIXEL_Y` |
 
-Behaviour: FSM `IDLE / WAIT_FOR_READY / DRAWING` with substates
-`CLEAR_SCENE / DRAW_BOARD_OUTLINE / DRAW_BOARD_BLOCKS / FLIP_FRAMEBUFFER`, started by `REDRAW`.
+Pixel by pixel, no framebuffer and no redraw request: each frame shows the current
+board. Per axis a cell counter and a sub-pixel counter (0..19) follow the beam and are
+loaded with the values of the next pixel, so `QUERY_CELL` is stable for the whole pixel
+(2 clocks) before `COLOR` is registered. No divider.
+
 Geometry: `LEFT_MARGIN = 8`, `TOP_MARGIN = 8`, `BLOCK_SIZE = 20`, `BLOCK_SPACING = 1`.
-- Background black (full-screen clear).
-- Red rectangle outline from (8, 8) to (208, 408) inclusive.
-- Cell (c, r) filled with `Lookup_color(shape)` from
-  (8 + 20c + 1, 8 + 20r + 1) to (8 + 20c + 19, 8 + 20r + 19) inclusive:
-  19 x 19 px blocks, gap lines at x = 8 + 20k and y = 8 + 20k (the outer gap lines are
-  the red border).
 
-### 3.5 `VGA_Framebuffer` (`VGA_FrameBuffer.vhd`), clock `clock_vga` (100 MHz). Retired by the plan
+- Black background.
+- 1-pixel outline from (8, 8) to (208, 408) inclusive: red, white while `GAME_OVER = '1'`.
+- Cell (c, r), when filled: `Lookup_color(shape)` from (8 + 20c + 1, 8 + 20r + 1) to
+  (8 + 20c + 19, 8 + 20r + 19) inclusive (19 x 19 blocks, 1-pixel gaps).
 
-Generics: `SCREEN_WIDTH = 512`, `SCREEN_HEIGHT = 480`, `COLOR_DEPTH = 12`.
-
-| Port | Dir | Type | Width |
-|---|---|---|---|
-| `CLOCK`, `RESET_N` | in | `std_logic` | 1 each |
-| `CLEAR`, `DRAW_RECT`, `DRAW_LINE`, `FILL_RECT`, `FLIP` | in | `std_logic` | 1 each |
-| `COLOR` | in | `color_type` | 12 |
-| `X0`, `Y0`, `X1`, `Y1` | in | `xy_coord_type` | 10 each |
-| `READY` | out | `std_logic` | 1 (combinational) |
-| `VGA_R`, `VGA_G`, `VGA_B` | out | `std_logic_vector(3 downto 0)` | 4 each |
-| `VGA_HS`, `VGA_VS` | out | `std_logic` | 1 each |
-| `SRAM_*` | out / inout | as top level | 18 / 16 / 1 |
-
-Instantiates `VGA_Timing` and `VGA_RAMDAC`. Double-buffered: buffer flip on the next
-`V_SYNC` low after `FLIP`.
-
-### 3.6 `VGA_RAMDAC` (`VGA_RAMDAC.vhd`), clock `clock_vga` (100 MHz). Retired by the plan
-
-Generics `FB_WIDTH = 512`, `FB_HEIGHT = 480`, `FB_DEPTH = 12`.
-
-| Port | Dir | Type | Width |
-|---|---|---|---|
-| `CLOCK`, `RESET_N` | in | `std_logic` | 1 each |
-| `BUFFER_INDEX` | in | `std_logic` | 1 |
-| `WR_X`, `WR_Y`, `RD_X`, `RD_Y` | in | `std_logic_vector(10 downto 0)` | 11 each |
-| `WR_COLOR` | in | `std_logic_vector(FB_DEPTH-1 downto 0)` | 12 |
-| `WR_REQ`, `RD_REQ` | in | `std_logic` | 1 each |
-| `WR_ACK`, `RD_ACK` | out | `std_logic` | 1 each (combinational) |
-| `RD_COLOR` | out | `std_logic_vector(FB_DEPTH-1 downto 0)` | 12 |
-| `SRAM_*` | out / inout | as top level | |
-
-Pixels are stored as 8 bits (R3 G2 B3); buffer 0 in the low byte, buffer 1 in the high
-byte of each SRAM word; address = `y(8..0) & x(8..0)`. Reads have priority over writes.
-
-### 3.7 `VGA_Timing` (`VGA_Timing.vhd`), clock `clock_vga` (100 MHz)
+### 4.5 `VGA_Timing` (`VGA_Timing.vhd`)
 
 | Generic | Default |
 |---|---|
-| `CLOCK_DIV` | 4 (100 MHz / 4 = 25 MHz pixel) |
-| `H_DISP`, `H_FRONT_PORCH`, `H_SYNC_LEN`, `H_BACK_PORCH` | 512, 80, 96, 112 (total 800) |
-| `V_DISP`, `V_FRONT_PORCH`, `V_SYNC_LEN`, `V_BACK_PORCH` | 480, 11, 2, 34 (total 527) |
+| `H_VISIBLE`, `H_FRONT_PORCH`, `H_SYNC_LEN`, `H_BACK_PORCH` | 640, 16, 96, 48 (800 per line) |
+| `V_VISIBLE`, `V_FRONT_PORCH`, `V_SYNC_LEN`, `V_BACK_PORCH` | 480, 10, 2, 33 (525 per frame) |
+| `H_SYNC_ACTIVE`, `V_SYNC_ACTIVE` | `'0'` (negative syncs) |
 
 | Port | Dir | Type | Width | Meaning |
 |---|---|---|---|---|
-| `CLOCK`, `RESET_N` | in | `std_logic` | 1 each | |
-| `H_SYNC`, `V_SYNC` | out | `std_logic` | 1 each | active low, combinational from state |
-| `BLANK` | out | `std_logic` | 1 | `'1'` outside the active area (blanking flag, not "active") |
-| `PIXEL_STROBE` | out | `std_logic` | 1 | one 100 MHz cycle per pixel in the active area |
-| `PIXEL_X`, `PIXEL_Y` | out | `std_logic_vector(10 downto 0)` | 11 each | |
+| `CLOCK`, `RESET_N`, `PIXEL_TICK` | in | `std_logic` | 1 each | advances one pixel per tick |
+| `H_SYNC`, `V_SYNC` | out | `std_logic` | 1 each | registered |
+| `ACTIVE` | out | `std_logic` | 1 | registered, `'1'` inside the visible area |
+| `PIXEL_X` | out | `integer range 0 to 799` | 10 | registered |
+| `PIXEL_Y` | out | `integer range 0 to 524` | 10 | registered |
 
-FSM per axis `FRONT_PORCH / SYNC / BACK_PORCH / DATA`, timing order per line is
-front porch, sync, back porch, data.
+Counters run visible area first (x 0..639, y 0..479), then front porch, sync, back
+porch. All outputs describe the same pixel and change together on the tick.
 
-### 3.8 `PLL` (`PLL.vhd`, generated ALTPLL, Quartus 10.1)
+### 4.6 `Synchroniser` (`Synchroniser.vhd`)
 
-| Port | Dir | Type | Notes |
+Generic `WIDTH`. Ports `CLOCK`, `D(WIDTH-1 downto 0)` (asynchronous), `Q` (synchronised,
+2 clocks later). Two flip-flops per bit, no reset, marked for Quartus's synchroniser
+identification.
+
+### 4.7 `Random_Shape` (`Random_Shape.vhd`)
+
+Generic `SEED` (16 bits, non-zero, default `X"ACE1"`). Ports `CLOCK`, `RESET_N`,
+`SHAPE : integer range 0 to 6`, `STATE : std_logic_vector(15 downto 0)` (for
+testbenches). 16-bit Fibonacci LFSR x^16 + x^14 + x^13 + x^11 + 1, one shift per
+clock; bits (10, 5, 0) form 0..7, a 7 is rejected (`SHAPE` keeps its value).
+`Tetris_Controller` maps 0..6 to T, SQUARE, STICK, L, LR, DOG_L, DOG_R.
+
+## 5. Inputs and outputs on the board
+
+| Control | Function |
+|---|---|
+| KEY3 | left (one column per 100 ms while held) |
+| KEY2 | faster fall (one row per 100 ms while held) |
+| KEY1 | right |
+| KEY0 | rotate clockwise (one rotation per 100 ms while held) |
+| any KEY, during game over | restart |
+| SW17 | up = reset (game restarts with a square), down = run |
+| SW16 | up = test pattern (colour bars, white frame, checkerboard), down = game |
+| VGA connector | 640 x 480 @ 60 Hz |
+
+Pin assignments (`Tetris_DE2_70.qsf`, checked against the DE2-70 user manual):
+
+| Signal | Pins (bit 9 or highest first) |
+|---|---|
+| `CLOCK_50` | AD15 |
+| `KEY[3..0]` | U29, U30, T28, T29 |
+| `SW[17..0]` | L8, L7, L4, L5, T9, U9, V10, W5, AE27, AD24, AD25, AC23, AC24, AC26, AC27, AB25, AB26, AA23 |
+| `VGA_R[9..0]` | G20, E20, F20, H20, G21, H21, D22, E22, E23, D23 |
+| `VGA_G[9..0]` | A14, B14, B13, C13, A12, B12, C12, A11, B11, A10 |
+| `VGA_B[9..0]` | D19, C19, A19, B19, B18, C18, B17, A17, C16, B16 |
+| `VGA_CLK`, `VGA_BLANK_N`, `VGA_SYNC_N` | D24, C15, B15 |
+| `VGA_HS`, `VGA_VS` | J19, H19 |
+
+SW7 (AD25) is also the nCEO configuration pin; the `.qsf` releases it as a regular I/O
+after configuration. The VGA outputs use `FAST_OUTPUT_REGISTER`.
+
+## 6. Piece constants (block 0 = pivot)
+
+Coordinates are (col, row) before the spawn offset of +3 columns.
+
+| Constant | Shape | Blocks (pivot first) | Colour |
 |---|---|---|---|
-| `inclk0` | in | `std_logic` | 50 MHz |
-| `c0` | out | `std_logic` | 100 MHz |
-| `c1` | out | `std_logic` | 50 MHz |
+| `PIECE_T` | `SHAPE_T` | (1,0) (0,0) (2,0) (1,1) | yellow |
+| `PIECE_SQUARE` | `SHAPE_SQUARE` | (0,0) (1,0) (0,1) (1,1) | magenta, never rotates |
+| `PIECE_STICK` | `SHAPE_STICK` | (0,1) (0,0) (0,2) (0,3) | orange |
+| `PIECE_L` | `SHAPE_L_L` | (1,0) (0,0) (2,0) (0,1) | cyan |
+| `PIECE_LR` | `SHAPE_L_R` | (1,0) (0,0) (2,0) (2,1) | cyan |
+| `PIECE_DOG_L` | `SHAPE_DOG_L` | (1,0) (1,1) (2,0) (0,1) | green |
+| `PIECE_DOG_R` | `SHAPE_DOG_R` | (1,0) (1,1) (0,0) (2,1) | green |
 
-## 4. Piece constants (block 0 = pivot)
-
-All 7 constants have exactly 4 blocks. Coordinates are (col, row) before the spawn offset of +3 columns.
-
-| Constant | Shape | Blocks (0 = pivot first) | Pivot position |
-|---|---|---|---|
-| `PIECE_T` | `SHAPE_T` | (1,0) (0,0) (2,0) (1,1) | centre of the bar |
-| `PIECE_SQUARE` | `SHAPE_SQUARE` | (0,0) (1,0) (0,1) (1,1) | a corner: rotation moves the square |
-| `PIECE_STICK` | `SHAPE_STICK` | (0,1) (0,0) (0,2) (0,3) | second block of the vertical bar |
-| `PIECE_L` | `SHAPE_L_L` | (1,0) (0,0) (2,0) (0,1) | centre of the bar |
-| `PIECE_LR` | `SHAPE_L_R` | (1,0) (0,0) (2,0) (2,1) | centre of the bar |
-| `PIECE_DOG_L` | `SHAPE_DOG_L` | (1,0) (1,1) (2,0) (0,1) | top middle |
-| `PIECE_DOG_R` | `SHAPE_DOG_R` | (1,0) (1,1) (0,0) (2,1) | top middle |
-
-## 5. Project files
+## 7. Project files
 
 | File | Role |
 |---|---|
-| `Tetris_DE1.qpf` | project, revision `Tetris_DE1`, Quartus 10.1 |
-| `Tetris_DE1.qsf` | device `EP2C20F484C7`, top `Tetris_DE1`, full DE1 pin list (278 location assignments), file list below |
-| `Tetris_DE1.sdc` | `create_clock` 20 ns on `CLOCK_50`, `derive_pll_clocks -use_tan_name` |
-| `PLL.vhd`, `PLL.qip`, `PLL.ppf` | generated ALTPLL |
-| `ram.qip` | empty, not referenced by the `.qsf` |
-| `Tetris_DE1.srf` | message suppression file |
-| `clean.bat` | deletes Quartus output |
-
-`.qsf` VHDL file list: `VGA_RAMDAC.vhd`, `VGA_package.vhd`, `Tetris_View.vhd`,
-`Tetris_Datapath.vhd`, `Tetris_Controller.vhd`, `tetris_package.vhd`, `PLL.vhd`,
-`Tetris_DE1.vhd`, `VGA_Framebuffer.vhd`, `VGA_Timing.vhd`, plus `PLL.qip`.
+| `Tetris_DE2_70.qpf`, `.qsf` | Quartus 13.0 SP1 project; device EP2C70F896C6, top `Tetris_DE2_70`, VHDL-1993, output in `output_files/` |
+| `Tetris_DE2_70.sdc` | timing constraints (section 3) |
+| `vga_package.vhd`, `tetris_package.vhd` | shared types |
+| `Synchroniser.vhd`, `VGA_Timing.vhd`, `Random_Shape.vhd` | building blocks |
+| `Tetris_Controller.vhd`, `Tetris_Datapath.vhd`, `Tetris_View.vhd` | game |
+| `Tetris_DE2_70.vhd` | top level |
+| `sim/` | GHDL testbenches (`bash sim/run_all.sh`), reference model `tb_tetris_model.vhd` |
+| `legacy/` | retired files of the DE1 design, not compiled |

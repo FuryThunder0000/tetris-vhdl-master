@@ -11,5 +11,6 @@ but they are not in the Quartus file list and are not compiled or simulated.
 | `PLL.vhd`, `PLL.qip`, `PLL.ppf` | Step 1 | Generated ALTPLL (100 MHz + 50 MHz); the design now runs on `CLOCK_50` with a 25 MHz clock enable |
 | `ram.qip` | Step 1 | Empty file, never referenced |
 | `Tetris_DE1.qpf`, `Tetris_DE1.qsf`, `Tetris_DE1.sdc`, `Tetris_DE1.srf` | Step 1 | DE1 project files; replaced by `Tetris_DE2_70.*` |
+| `INTERFACE_DE1.md` | Step 12 | Interface reference of the original DE1 design (was `docs/INTERFACE.md`); the discrepancies in `docs/MIGRATION.md` refer to it |
 
 `Tetris_DE1.vhd` was renamed to `Tetris_DE2_70.vhd` (git keeps its history under the new name).
