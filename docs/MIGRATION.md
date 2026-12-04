@@ -185,6 +185,33 @@ confirming `CLOCK_50 = PIN_AD15`.
 - `sim/ppm2png.py` converts the testbench frames to PNG.
 - Compile: 4,639 LEs, worst setup slack 6.788 ns.
 
+## Step 5 results (`step-05-controller-timing`, tasks 9 and 10)
+
+- `MOVEMENT_SPEED` changed from 20 to 10 ticks.
+- `fall_speed` is a signal fed by a new `normal_fall_speed` signal (50 ticks today) so
+  that Step 14 levels can lower it; `BUTTON_DOWN` selects 10 ticks.
+- When `BUTTON_DOWN` is pressed in the middle of a slow countdown, the countdown is cut
+  to the fast period instead of finishing the remaining (up to 49) slow ticks.
+- **Bug found and fixed.** Both timers count the same ticks from reset, and 50 and 10 are
+  both multiples of 10, so every fall pulse coincided with a move pulse and the fall had
+  priority. With the original code (and the new 10-tick move period) left, right and
+  rotate never worked while `BUTTON_DOWN` was held, and one move in five was lost
+  otherwise. `move_time` is now delayed by two clock cycles (three after the tick), so
+  it never coincides with `move_piece_down`, and the move decision always sees `CAN_*`
+  flags that already include the previous command.
+- `REDRAW` removed from the Controller ports, from every assignment and from the top level.
+  `row_check_ack` is now unread (Quartus warning 10036); Step 11 uses it.
+- `sim/tb_Tetris_Controller` (Controller alone, `TIME_10MS` every 4 clocks): fall period
+  50 ticks, fast period 10 ticks and quick switch, move period 10 ticks with and without
+  `BUTTON_DOWN`, aligned timers from reset (10 moves and 10 falls in 100 ticks),
+  `CAN_*` gating, priority rotate > left > right, lock = `MERGE` + `NEW_PIECE` in one
+  cycle and no `MOVE_DOWN`. A monitor checks every cycle that at most one piece command
+  is issued and never in two consecutive cycles. The original undelayed `move_time` is
+  caught (0 moves in 100 ticks while down is held).
+- `sim/tb_Tetris_Game` (Controller + Datapath): the reset square falls 18 rows, locks on
+  the floor, and the next piece locks on top of it.
+- Compile: 4,635 LEs, worst setup slack 6.773 ns.
+
 ## Open questions (waiting for answers)
 
 5. Square rotation (Step 9).

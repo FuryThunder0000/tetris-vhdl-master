@@ -70,7 +70,6 @@ architecture RTL of Tetris_DE2_70 is
 	signal button_right       : std_logic;
 	signal button_down        : std_logic;
 	signal button_rotate      : std_logic;
-	signal redraw             : std_logic;
 	signal rotate             : std_logic;
 	signal can_move_left      : std_logic;
 	signal can_move_right     : std_logic;
@@ -274,8 +273,7 @@ begin
 			MERGE           => merge,
 			NEW_PIECE       => new_piece,
 			REMOVE_ROW      => remove_row,
-			NEW_PIECE_TYPE  => new_piece_type,
-			REDRAW          => redraw
+			NEW_PIECE_TYPE  => new_piece_type
 		);
 
 

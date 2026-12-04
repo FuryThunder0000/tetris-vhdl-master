@@ -29,6 +29,8 @@ TESTBENCHES=(
 	tb_Tetris_View
 	tb_Tetris_Datapath_board
 	tb_Tetris_Datapath_View
+	tb_Tetris_Controller
+	tb_Tetris_Game
 )
 
 rm -rf "$WORK"
