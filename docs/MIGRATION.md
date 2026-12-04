@@ -98,11 +98,50 @@ gets its own branch, cut from the tip of the previous step, and is never merged 
 - `sim/tb_VGA_Timing` passes: HSYNC 32 us / 96 px low / falls at x = 656, VSYNC 16.8 ms /
   2 lines low / falls at y = 490, 640 x 480 active, x 0..639, y 0..479.
 
+## Task list (`Tetris_Taches_et_Etapes.pdf`)
+
+Current scope: Phase 1 (tasks 4, 5, 6) and Phase 2 (tasks 7 to 16), plus the testbenches
+of task 29 as each module is written. Setup tasks 1 to 3 are not tracked further.
+Steps 1 to 11 of the brief are the same as the PDF's steps 1 to 11.
+
+The pin list was re-checked against the user manual the team uses
+(`DE2_70_User_manual_v105.pdf`, cover "Version 1.03", history up to V1.04): all 58
+location assignments in the `.qsf` match, and its clock table (Table 5.5) is aligned,
+confirming `CLOCK_50 = PIN_AD15`.
+
+## Step 2 results (`step-02-grid`, task 5)
+
+- `Tetris_View` is now the pixel-scan renderer. Per axis, a cell counter and a 0..19
+  sub-pixel counter advance with the beam (no divider). They are loaded on each pixel
+  tick with the values of the next pixel, so they always match `PIXEL_X` / `PIXEL_Y`.
+- Latency choice: **one pixel**. `QUERY_CELL` comes straight from the counter registers,
+  the Datapath answers combinationally within the same pixel (2 clock cycles), and
+  `COLOR` is registered on the next pixel tick. The top level delays HSYNC, VSYNC and
+  ACTIVE by one pixel (`video_align`) so colour, syncs and blanking stay aligned; the
+  test pattern goes through the same stage.
+- `REDRAW` is no longer an input of the View. The Controller still drives it (unused)
+  until Step 5 removes it.
+- `TEST_PATTERN` now defaults to `false`: the board shows the View.
+- `sim/tb_Tetris_View` renders one frame from a fixed test board and compares all
+  307,200 visible pixels with a reference model of the old geometry (division-based,
+  independent of the counters); it also checks the outline pixel count (1,200) and the
+  block pixel count (19 x 19 per filled cell). Image: `docs/img/step02_view_frame.png`.
+- Compile: 0 errors; 4,634 LEs (7 %), 1,389 registers. The Controller and Datapath are
+  now used, so they are no longer optimised away. Worst setup slack 6.344 ns, on the
+  game logic (Datapath `falling_piece`/`board` -> `CAN_MOVE_DOWN` -> Controller
+  `NEW_PIECE_TYPE`). The View path (`v_cell` -> CellQuery mux -> `COLOR`) has 7.127 ns
+  of slack even when timed as a single 20 ns cycle; it really has two cycles because it
+  only updates on the pixel enable.
+- Critical warning 18010 "will power up to High" for `h_cell` / `v_cell`: their reset
+  value ("outside the board", 11 and 21) has bits at 1, which Cyclone II registers
+  implement by inverting the register. The registers still power up and reset to the
+  right value; the old project showed the same warning.
+
 ## Open questions (waiting for answers)
 
 5. Square rotation (Step 9).
-6. The new input scheme adds hard drop, hold and start/pause. The game has none of these
-   yet: add them as new steps, or wire only the existing four actions for now?
-7. "Down (soft drop) with auto-repeat": today `BUTTON_DOWN` makes gravity faster
-   (fall period 10 ticks instead of 50) while held. Keep that, or make each repeat a
-   one-row `MOVE_DOWN`?
+6. Temporary inputs: the task list (task 15) says KEY buttons with no edge detection,
+   moves only on `move_time` (10 ticks), down = accelerate (fall period 10 instead of 50).
+   The input scheme sent with the Step 1 answers adds auto-repeat, rotate on the press
+   edge, switches for start/pause, hard drop and hold, and an 8-bit `buttons` vector.
+   Which one applies to Phase 2?

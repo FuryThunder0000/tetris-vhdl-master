@@ -18,13 +18,14 @@ SOURCES=(
 	Tetris_DE2_70.vhd
 )
 
-# Testbenches: file in sim/ and top entity name.
+# Testbenches: file in sim/ and top entity name. Image dumps go to sim/out/.
 TESTBENCHES=(
 	tb_VGA_Timing
+	tb_Tetris_View
 )
 
 rm -rf "$WORK"
-mkdir -p "$WORK"
+mkdir -p "$WORK" "$ROOT/sim/out"
 cd "$ROOT"
 
 echo "== Analysing design"

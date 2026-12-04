@@ -18,7 +18,7 @@ use work.vga_package.all;
 entity Tetris_DE2_70 is
 	generic
 	(
-		TEST_PATTERN        : boolean := true  -- Step 1: colour bars instead of the View
+		TEST_PATTERN        : boolean := false  -- true: Step 1 colour bars instead of the View
 	);
 	port
 	(
@@ -54,7 +54,11 @@ architecture RTL of Tetris_DE2_70 is
 	signal pixel_x            : integer range 0 to 799;
 	signal pixel_y            : integer range 0 to 524;
 	signal view_color         : color_type;
+	signal pattern_color_r    : color_type;
 	signal pixel_color        : color_type;
+	signal hs_d               : std_logic;
+	signal vs_d               : std_logic;
+	signal active_d           : std_logic;
 	signal rgb_r              : color_type;
 	signal hs_r               : std_logic;
 	signal vs_r               : std_logic;
@@ -190,11 +194,32 @@ begin
 		);
 
 
-	pixel_color <= Test_pattern_color(pixel_x, pixel_y) when TEST_PATTERN else view_color;
+	-- Video pipeline, all stages on the pixel tick:
+	--   timing (x, y, syncs) -> View / test pattern (COLOR, 1 pixel late)
+	--   -> output registers (1 more pixel).
+	-- HSYNC, VSYNC and ACTIVE go through the same two stages, so colour,
+	-- syncs and blanking leave the FPGA aligned.
+	video_align : process(clock, RESET_N)
+	begin
+		if (RESET_N = '0') then
+			pattern_color_r <= COLOR_BLACK;
+			hs_d            <= '1';
+			vs_d            <= '1';
+			active_d        <= '0';
+		elsif rising_edge(clock) then
+			if (pixel_tick = '1') then
+				pattern_color_r <= Test_pattern_color(pixel_x, pixel_y);
+				hs_d            <= timing_hs;
+				vs_d            <= timing_vs;
+				active_d        <= timing_active;
+			end if;
+		end if;
+	end process;
+
+	pixel_color <= pattern_color_r when TEST_PATTERN else view_color;
 
 
-	-- Output stage: one pixel of delay for colour, syncs and blanking alike.
-	-- RGB is forced to black outside the visible area.
+	-- Output stage. RGB is forced to black outside the visible area.
 	video_out : process(clock, RESET_N)
 	begin
 		if (RESET_N = '0') then
@@ -204,10 +229,10 @@ begin
 			active_r <= '0';
 		elsif rising_edge(clock) then
 			if (pixel_tick = '1') then
-				hs_r     <= timing_hs;
-				vs_r     <= timing_vs;
-				active_r <= timing_active;
-				if (timing_active = '1') then
+				hs_r     <= hs_d;
+				vs_r     <= vs_d;
+				active_r <= active_d;
+				if (active_d = '1') then
 					rgb_r <= pixel_color;
 				else
 					rgb_r <= COLOR_BLACK;
