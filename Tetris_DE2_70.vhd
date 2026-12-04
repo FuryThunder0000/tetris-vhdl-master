@@ -11,6 +11,13 @@ use work.vga_package.all;
 -- is a registered divide-by-2 output: it rises halfway through each pixel,
 -- one 50 MHz period after the RGB/BLANK registers change.
 --
+-- ADV7123 (datasheet Rev. D): RGB, BLANK and SYNC are latched on the rising
+-- edge of CLOCK (setup 0.2 ns, hold 1.5 ns at 3.3 V; we give 20 ns each);
+-- BLANK = 0 forces the blanking level; SYNC tied to 0 = no sync on green;
+-- pipeline delay 1 clock. RGB and BLANK therefore reach the connector
+-- 1.5 pixels (60 ns) after they leave the FPGA, while HSYNC and VSYNC go
+-- straight to the connector: they are delayed by the same 60 ns here.
+--
 -- Temporary inputs (task 15), until the gamepad Input_Unit:
 --   KEY3 = left, KEY2 = down (faster fall), KEY1 = right, KEY0 = rotate,
 --   all active low, through a 2-flop synchroniser, no edge detection: the
@@ -64,6 +71,10 @@ architecture RTL of Tetris_DE2_70 is
 	signal rgb_r              : color_type;
 	signal hs_r               : std_logic;
 	signal vs_r               : std_logic;
+	signal hs_dly             : std_logic;
+	signal vs_dly             : std_logic;
+	signal hs_pin             : std_logic;
+	signal vs_pin             : std_logic;
 	signal active_r           : std_logic;
 
 	-- Game
@@ -251,10 +262,29 @@ begin
 	VGA_R       <= Expand_channel(rgb_r(11 downto 8));
 	VGA_G       <= Expand_channel(rgb_r(7 downto 4));
 	VGA_B       <= Expand_channel(rgb_r(3 downto 0));
-	VGA_HS      <= hs_r;
-	VGA_VS      <= vs_r;
+	-- Match the DAC: half a pixel to the latching edge plus one clock of
+	-- pipeline = 60 ns = one pixel stage (40 ns) + one 50 MHz register (20 ns).
+	dac_sync_delay : process(clock, RESET_N)
+	begin
+		if (RESET_N = '0') then
+			hs_dly <= '1';
+			vs_dly <= '1';
+			hs_pin <= '1';
+			vs_pin <= '1';
+		elsif rising_edge(clock) then
+			if (pixel_tick = '1') then
+				hs_dly <= hs_r;
+				vs_dly <= vs_r;
+			end if;
+			hs_pin <= hs_dly;
+			vs_pin <= vs_dly;
+		end if;
+	end process;
+
+	VGA_HS      <= hs_pin;
+	VGA_VS      <= vs_pin;
 	VGA_BLANK_N <= active_r;   -- ADV7123 BLANK is active low
-	VGA_SYNC_N  <= '0';        -- no sync on green: separate HS/VS go to the connector
+	VGA_SYNC_N  <= '0';        -- ADV7123: tie SYNC to 0 when no sync on green is needed
 	VGA_CLK     <= vga_clk_r;
 
 

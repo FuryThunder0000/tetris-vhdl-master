@@ -24,6 +24,7 @@ gets its own branch, cut from the tip of the previous step, and is never merged 
 | 9 | `step-09-rotation` |
 | 10 | `step-10-lfsr` |
 | 11 | `step-11-game-over` |
+| 11b | `step-11b-dac-timing` (ADV7123 alignment) |
 | 12 | `step-12-freeze` |
 | 13 | `step-13-input-unit` |
 | 14 | `step-14-extras` (only if requested) |
@@ -342,6 +343,43 @@ confirming `CLOCK_50 = PIN_AD15`.
   counters, falling piece, `NEW_PIECE_TYPE`, `row_check_counter`). They are harmless:
   the reset synchroniser powers up with `RESET_N = '0'`, so every one of them takes its
   reset value before the game starts.
+
+## Step 11b results (`step-11b-dac-timing`, ADV7123 interface)
+
+Checked against the ADV7123 datasheet (Rev. D) supplied by the user:
+
+| Datasheet fact | Design | Status |
+|---|---|---|
+| R, G, B, BLANK and SYNC are latched on the rising edge of CLOCK | `VGA_CLK` rises in the middle of each 40 ns pixel; data change on its falling edge | OK: 20 ns setup and hold (minimum 0.2 ns / 1.5 ns at 3.3 V) |
+| CLOCK pulse width at least 8 ns (50 MHz grade) | 20 ns high, 20 ns low | OK |
+| BLANK is active low: `BLANK = 0` gives the blanking level | `VGA_BLANK_N <= active_r`, RGB also forced to 0 outside the visible area | OK |
+| SYNC: tie to 0 when no sync on green is needed | `VGA_SYNC_N <= '0'` | OK |
+| Pipeline delay of one clock from the latch to the analog outputs | HSYNC and VSYNC do not go through the DAC | **Fixed** (see below) |
+
+- The fix: the analog RGB and BLANK reach the connector 1.5 pixels (60 ns) after they
+  leave the FPGA (half a pixel to the `VGA_CLK` rising edge, plus one clock of pipeline
+  delay). HSYNC and VSYNC go straight to the connector, so until now the monitor saw a
+  front porch of 14.5 pixels and a back porch of 49.5 pixels. In the top level they now
+  go through the same 60 ns: one pixel-enabled stage (`hs_dly`, `vs_dly`) and one
+  50 MHz register (`hs_pin`, `vs_pin`, packed into the I/O output registers by
+  `FAST_OUTPUT_REGISTER`). The porches at the connector are now exactly 16 / 96 / 48
+  pixels and 10 / 2 / 33 lines.
+- New top-level testbench `tb_Tetris_DE2_70`: the whole `Tetris_DE2_70` with
+  `TEST_PATTERN => true` drives a model of the ADV7123 (latch on the `VGA_CLK` rising
+  edge, output one clock later). It checks:
+  - the `VGA_CLK` waveform (40 ns period, 20 ns high);
+  - setup and hold of every DAC input around every `VGA_CLK` rising edge (at least 10 ns);
+  - `VGA_SYNC_N = '0'` always, RGB at 0 whenever `VGA_BLANK_N = '0'`;
+  - at the connector (DAC output vs HSYNC/VSYNC pins): 640 visible pixels per line,
+    front porch 640 ns, HSYNC 3840 ns, back porch 1920 ns, 480 visible lines, vertical
+    front porch 10 lines, VSYNC 2 lines, vertical back porch 33 lines (1438 lines
+    measured over 2 frames);
+  - the test pattern at the DAC output (white frame on the first and last pixels of
+    every line, yellow second colour bar; 3533 pixels checked).
+  - Mutation check: without the delay (`VGA_HS <= hs_r`) the testbench fails with
+    "front porch 580 ns at the connector, expected 640 ns".
+- Compile: 5,636 LEs (8 %), 1,392 registers, worst setup slack 5.686 ns, hold 0.391 ns.
+  Same 21 benign "power up to High" registers as in Step 11, no new warning.
 
 ## Open questions (waiting for answers)
 
