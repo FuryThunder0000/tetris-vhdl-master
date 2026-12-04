@@ -6,9 +6,14 @@ use work.tetris_package.all;
 -- Integration testbench: real Tetris_Controller + Tetris_Datapath, no View.
 -- Time is compressed (TIME_10MS every TICK clocks); no button is pressed.
 --
--- Step 5: the reset piece (a square in columns 3-4) falls 18 rows, locks on
---         the floor (MERGE + NEW_PIECE in the same cycle), and the next piece
---         falls and locks on top of it.
+-- Step 5:  the reset piece (a square in columns 3-4) falls 18 rows, locks on
+--          the floor (MERGE + NEW_PIECE in the same cycle), and the next piece
+--          falls and locks on top of it.
+-- Step 6:  buttons held move the piece to both walls; down held falls faster.
+-- Step 11: with down held, pieces stack in the middle until a spawn is
+--          blocked: GAME_OVER, nothing moves (even with down still held),
+--          then a new button press restarts: CLEAR, NEW_PIECE one cycle
+--          later, empty board, play resumes.
 
 entity tb_Tetris_Game is
 end entity;
@@ -39,6 +44,7 @@ architecture Sim of tb_Tetris_Game is
 	signal row_index       : integer range 0 to BOARD_ROWS-1;
 	signal new_piece       : std_logic;
 	signal new_piece_type  : piece_type;
+	signal game_over       : std_logic;
 	signal query_cell      : block_pos_type := (col => 0, row => 0);
 	signal cell_content    : board_cell_type;
 	signal running         : boolean := true;
@@ -71,7 +77,8 @@ begin
 			CLEAR => clear, MOVE_DOWN => move_down, MOVE_LEFT => move_left,
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
 			REMOVE_ROW => remove_row, ROW_INDEX => row_index,
-			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type
+			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type,
+			GAME_OVER => game_over
 		);
 
 	datapath : entity work.Tetris_Datapath
@@ -148,7 +155,8 @@ begin
 			result := k;
 		end procedure;
 
-		variable cell : board_cell_type;
+		variable cell    : board_cell_type;
+		variable t_spawn : natural;
 	begin
 		wait for 3 * CLK_PERIOD;
 		wait until falling_edge(clock);
@@ -231,6 +239,90 @@ begin
 			Fail("down held: " & integer'image(falls) & " falls in 50 ticks, expected 5");
 		end if;
 		button_down <= '0';
+
+		-- 4. Step 11: stack pieces in the middle (down held) until game over.
+		button_down <= '1';
+		falls := 0;   -- locks
+		t_spawn := 0;
+		for i in 1 to 2000 * 50 * TICK loop
+			Step;
+			if new_piece = '1' then
+				falls := falls + 1;
+				t_spawn := i;
+			end if;
+			exit when game_over = '1';
+		end loop;
+		if game_over /= '1' then
+			Fail("no game over after " & integer'image(falls) & " locks");
+		else
+			report "game over after " & integer'image(falls) & " locks" severity note;
+		end if;
+		n := 0;
+		for c in 3 to 5 loop
+			for r in 0 to 2 loop
+				Query(c, r, cell);
+				if cell.filled = '1' then n := n + 1; end if;
+			end loop;
+		end loop;
+		if n = 0 then
+			Fail("game over but the spawn area is empty");
+		end if;
+
+		--    Frozen while game over, even with down still held.
+		n := 0;
+		for i in 1 to 100 * TICK loop
+			Step;
+			if (move_down or move_left or move_right or rotate or merge or new_piece or clear) = '1' then
+				n := n + 1;
+			end if;
+			if game_over /= '1' then
+				Fail("left game over without a new button press");
+				exit;
+			end if;
+		end loop;
+		if n /= 0 then
+			Fail(integer'image(n) & " commands issued during game over");
+		end if;
+		button_down <= '0';
+		for i in 1 to 20 * TICK loop
+			Step;
+			if clear = '1' then Fail("CLEAR on button release"); end if;
+		end loop;
+
+		--    New press: CLEAR, then NEW_PIECE on the next cycle.
+		button_rotate <= '1';
+		Until_clear : for i in 1 to 10 loop
+			Step;
+			exit Until_clear when clear = '1';
+		end loop;
+		if clear /= '1' then
+			Fail("no CLEAR after the restart press");
+		end if;
+		Step;
+		if new_piece /= '1' or clear /= '0' then
+			Fail("NEW_PIECE not issued on the cycle after CLEAR");
+		end if;
+		Step;
+		if game_over /= '0' then
+			Fail("still game over after the restart");
+		end if;
+		button_rotate <= '0';
+		Count_filled(n);
+		if n /= BLOCKS_PER_PIECE then
+			Fail(integer'image(n) & " filled cells after restart, expected only the new piece (4)");
+		end if;
+		falls := 0;
+		for i in 1 to 120 * TICK loop
+			Step;
+			if move_down = '1' then falls := falls + 1; end if;
+			if game_over = '1' then
+				Fail("game over again right after the restart");
+				exit;
+			end if;
+		end loop;
+		if falls < 2 then
+			Fail("the new piece does not fall after the restart");
+		end if;
 
 		running <= false;
 		if errors = 0 then

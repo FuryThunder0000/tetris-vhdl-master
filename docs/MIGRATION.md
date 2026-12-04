@@ -308,6 +308,41 @@ confirming `CLOCK_50 = PIN_AD15`.
   expected) with the matching block layout.
 - Compile: 5,633 LEs, worst setup slack 5.387 ns.
 
+## Step 11 results (`step-11-game-over`, task 14)
+
+- Controller: new game state machine `ST_PLAYING`, `ST_GAME_OVER`, `ST_RESTART` and a
+  new `GAME_OVER` output.
+  - Blocked spawn: after every `NEW_PIECE`, on the first `TIME_10MS` tick at which the
+    row check is idle, `CAN_MOVE_DOWN = '0'` means game over. Waiting for the row check
+    avoids a false game over when the lock that spawned the piece also cleared rows.
+  - In `ST_GAME_OVER` there is no gravity and no move; the final board stays on screen.
+  - Restart (decision 7): a new press of any KEY (rising edge of "any button", so a
+    button still held when the game ends does not restart it) issues `CLEAR`, then
+    `NEW_PIECE` on the next cycle, and play resumes.
+  - `CLEAR` is now driven (was tied to `'0'`, D9). `row_check_ack` (unused since
+    `REDRAW` went away) is removed.
+- View: new `GAME_OVER` input; the outline is white during game over (decision 7).
+- After power-up the game starts directly with the reset piece (a square); there is no
+  "press a key to start" screen.
+- Limitation: a spawned piece that overlaps the stack but still has free cells under
+  every block is not detected (the rule is the brief's `CAN_MOVE_DOWN` test).
+- Testbenches:
+  - `tb_Tetris_Game`: with down held, pieces stack in the middle until a spawn is
+    blocked (game over after 8 locks); nothing moves for 100 ticks during game over,
+    even with down still held; releasing does not restart; a rotate press gives `CLEAR`
+    and `NEW_PIECE` exactly one cycle apart, the board holds only the new piece, and it
+    falls normally. Restarting on a held button is caught.
+  - `tb_Tetris_View`: a second frame with `GAME_OVER = '1'` checks the white outline
+    pixel by pixel.
+  - `tb_Tetris_Controller` and `tb_Tetris_Controller_rows`: they now free the piece
+    after each lock (as a real spawn would) and fail on any unexpected game over.
+- Compile: 5,633 LEs (8 %), 1,388 registers, worst setup slack 5.986 ns, hold 0.391 ns.
+  The View path (`v_cell` -> CellQuery -> `COLOR`) has 7.237 ns. Critical warning 18010
+  ("will power up to High") lists 21 registers whose reset value has bits at 1 (View
+  counters, falling piece, `NEW_PIECE_TYPE`, `row_check_counter`). They are harmless:
+  the reset synchroniser powers up with `RESET_N = '0'`, so every one of them takes its
+  reset value before the game starts.
+
 ## Open questions (waiting for answers)
 
 None at the moment.

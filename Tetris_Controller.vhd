@@ -29,7 +29,9 @@ entity Tetris_Controller is
 		REMOVE_ROW  	: out std_logic;
 		ROW_INDEX       : out integer range 0 to (BOARD_ROWS-1);
 		NEW_PIECE       : out std_logic;
-		NEW_PIECE_TYPE  : out piece_type
+		NEW_PIECE_TYPE  : out piece_type;
+		-- Connection with the View
+		GAME_OVER       : out std_logic
 	);
 
 end entity;
@@ -55,16 +57,23 @@ architecture RTL of Tetris_Controller is
 
 	type     row_check_state_type is (IDLE, CHECKING_ROW, WAIT_ROW_REMOVAL);
 	signal   row_check_req        : std_logic;
-	signal   row_check_ack        : std_logic;
 	signal   row_check_counter    : integer range 0 to BOARD_ROWS-1;
 	signal   row_check_state      : row_check_state_type;
 	
 	signal   random_piece         : piece_type;
 	signal   random_shape         : integer range 0 to 6;
+
+	-- Game state. ST_RESTART lasts one cycle, between CLEAR and NEW_PIECE.
+	type     game_state_type      is (ST_PLAYING, ST_GAME_OVER, ST_RESTART);
+	signal   game_state           : game_state_type;
+	signal   spawn_check          : std_logic;   -- a piece was spawned, not checked yet
+	signal   any_button           : std_logic;
+	signal   any_button_prev      : std_logic;
 begin
 
-	CLEAR <= '0';
 	ROW_INDEX <= row_check_counter;
+	GAME_OVER <= '1' when (game_state = ST_GAME_OVER) else '0';
+	any_button <= BUTTON_LEFT or BUTTON_RIGHT or BUTTON_DOWN or BUTTON_ROTATE;
 	
 	normal_fall_speed <= STANDARD_FALL_SPEED;
 	fall_speed        <= FAST_FALL_SPEED when (BUTTON_DOWN = '1')
@@ -128,43 +137,88 @@ begin
 	end process;
 	
 	
+	-- Main game logic.
+	--   ST_PLAYING:   on move_piece_down, MOVE_DOWN if possible, else lock
+	--                 (MERGE + NEW_PIECE + row check). On move_time: rotate,
+	--                 left or right, each only if the CAN_* flag allows it.
+	--                 On the first tick after a spawn (once the row check is
+	--                 idle), CAN_MOVE_DOWN = '0' means the spawn is blocked:
+	--                 game over.
+	--   ST_GAME_OVER: no gravity, no moves; the board stays on screen. A new
+	--                 press of any button (rising edge, so a button still held
+	--                 from the game does not count) issues CLEAR.
+	--   ST_RESTART:   NEW_PIECE on the cleared board, back to ST_PLAYING.
 	Controller_RTL : process (CLOCK, RESET_N)
 	begin
 		if (RESET_N = '0') then
+			CLEAR           <= '0';
 			MERGE           <= '0';
 			NEW_PIECE       <= '0';
 			MOVE_DOWN       <= '0';
 			MOVE_LEFT       <= '0';
 			MOVE_RIGHT      <= '0';
-			ROTATE          <= '0';		
-			row_check_req   <= '0';				
+			ROTATE          <= '0';
+			row_check_req   <= '0';
+			NEW_PIECE_TYPE  <= PIECE_T;
+			game_state      <= ST_PLAYING;
+			spawn_check     <= '0';
+			any_button_prev <= '1';
 		elsif rising_edge(CLOCK) then
+			CLEAR           <= '0';
 			MERGE           <= '0';
 			NEW_PIECE       <= '0';
 			MOVE_DOWN       <= '0';
 			MOVE_LEFT       <= '0';
 			MOVE_RIGHT      <= '0';
-			ROTATE          <= '0';		
-			row_check_req   <= '0';	
-		
-			if (move_piece_down = '1') then
-				if (CAN_MOVE_DOWN = '1') then
-					MOVE_DOWN       <= '1';
-				else 
-					MERGE           <= '1';
-					NEW_PIECE       <= '1';
-					NEW_PIECE_TYPE  <= random_piece;
-					row_check_req   <= '1';	
-				end if;
-			elsif (move_time = '1') then
-				if (BUTTON_ROTATE = '1' and CAN_ROTATE = '1') then
-					ROTATE    <= '1';
-				elsif (BUTTON_LEFT = '1' and CAN_MOVE_LEFT = '1') then
-					MOVE_LEFT <= '1';
-				elsif (BUTTON_RIGHT = '1' and CAN_MOVE_RIGHT = '1') then
-					MOVE_RIGHT <= '1';
-				end if;				
-			end if;
+			ROTATE          <= '0';
+			row_check_req   <= '0';
+			any_button_prev <= any_button;
+
+			case game_state is
+
+				when ST_PLAYING =>
+					-- Blocked-spawn check, on the tick itself (the fall and move
+					-- pulses come 1 and 3 cycles after the tick).
+					if (spawn_check = '1' and TIME_10MS = '1' and row_check_state = IDLE) then
+						spawn_check <= '0';
+						if (CAN_MOVE_DOWN = '0') then
+							game_state <= ST_GAME_OVER;
+						end if;
+					end if;
+
+					if (move_piece_down = '1') then
+						if (CAN_MOVE_DOWN = '1') then
+							MOVE_DOWN       <= '1';
+						else
+							MERGE           <= '1';
+							NEW_PIECE       <= '1';
+							NEW_PIECE_TYPE  <= random_piece;
+							row_check_req   <= '1';
+							spawn_check     <= '1';
+						end if;
+					elsif (move_time = '1') then
+						if (BUTTON_ROTATE = '1' and CAN_ROTATE = '1') then
+							ROTATE     <= '1';
+						elsif (BUTTON_LEFT = '1' and CAN_MOVE_LEFT = '1') then
+							MOVE_LEFT  <= '1';
+						elsif (BUTTON_RIGHT = '1' and CAN_MOVE_RIGHT = '1') then
+							MOVE_RIGHT <= '1';
+						end if;
+					end if;
+
+				when ST_GAME_OVER =>
+					if (any_button = '1' and any_button_prev = '0') then
+						CLEAR      <= '1';
+						game_state <= ST_RESTART;
+					end if;
+
+				when ST_RESTART =>
+					NEW_PIECE      <= '1';
+					NEW_PIECE_TYPE <= random_piece;
+					spawn_check    <= '1';
+					game_state     <= ST_PLAYING;
+
+			end case;
 		end if;
 	end process;
 	
@@ -179,12 +233,10 @@ begin
 		if (RESET_N = '0') then
 			REMOVE_ROW            <= '0';
 			row_check_state       <= IDLE;
-			row_check_ack         <= '0';
 			row_check_counter     <= BOARD_ROWS - 1;
 			
 		elsif rising_edge(CLOCK) then
 			REMOVE_ROW        <= '0';
-			row_check_ack     <= '0';
 			
 			case (row_check_state) is
 			
@@ -202,7 +254,6 @@ begin
 						row_check_counter <= row_check_counter - 1;
 					else
 						row_check_state   <= IDLE;
-						row_check_ack     <= '1';
 					end if;
 				
 				when WAIT_ROW_REMOVAL =>

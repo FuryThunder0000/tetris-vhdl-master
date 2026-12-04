@@ -8,8 +8,9 @@ use work.tetris_package.all;
 -- The Datapath is replaced by a row model: each row has an identity and a
 -- "complete" flag; ROW_IS_COMPLETE answers for ROW_INDEX, and REMOVE_ROW
 -- shifts rows 1..ROW_INDEX down and inserts an empty row 0, exactly like the
--- Datapath. CAN_MOVE_DOWN is held at '0', so every fall tick locks a piece
--- and starts a row check.
+-- Datapath. CAN_MOVE_DOWN is '0' until a fall tick locks a piece and starts
+-- a row check, then '1' (the new piece is free, no game over) until the
+-- next case.
 --
 -- Pass criterion for each case (the real specification, not a replay of the
 -- algorithm): after the check, no row is complete, the incomplete rows are
@@ -43,6 +44,7 @@ architecture Sim of tb_Tetris_Controller_rows is
 	signal row_index       : integer range 0 to BOARD_ROWS-1;
 	signal new_piece       : std_logic;
 	signal new_piece_type  : piece_type;
+	signal game_over       : std_logic;
 	signal running         : boolean := true;
 begin
 
@@ -72,7 +74,8 @@ begin
 			CLEAR => clear, MOVE_DOWN => move_down, MOVE_LEFT => move_left,
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
 			REMOVE_ROW => remove_row, ROW_INDEX => row_index,
-			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type
+			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type,
+			GAME_OVER => game_over
 		);
 
 	stimulus : process
@@ -125,6 +128,7 @@ begin
 				row_is_complete <= '1' when complete(row_index) else '0';
 				exit when merge = '1';
 			end loop;
+			can_move_down <= '1';
 
 			-- Play the Datapath's part for 400 cycles.
 			for i in 1 to 400 loop
@@ -146,6 +150,10 @@ begin
 				row_is_complete <= '1' when complete(row_index) else '0';
 			end loop;
 
+			can_move_down <= '0';
+			if game_over /= '0' then
+				Fail(name & ": unexpected game over");
+			end if;
 			for r in 0 to BOARD_ROWS-1 loop
 				if complete(r) then
 					Fail(name & ": row " & integer'image(r) & " still complete");

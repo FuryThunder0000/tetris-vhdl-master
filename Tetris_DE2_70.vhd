@@ -90,6 +90,7 @@ architecture RTL of Tetris_DE2_70 is
 	signal new_piece_type     : piece_type;
 	signal query_cell         : block_pos_type;
 	signal query_cell_content : board_cell_type;
+	signal game_over          : std_logic;
 
 
 	-- 4-bit to 10-bit channel expansion by bit replication (0 -> 0, F -> 3FF)
@@ -280,7 +281,8 @@ begin
 			MERGE           => merge,
 			NEW_PIECE       => new_piece,
 			REMOVE_ROW      => remove_row,
-			NEW_PIECE_TYPE  => new_piece_type
+			NEW_PIECE_TYPE  => new_piece_type,
+			GAME_OVER       => game_over
 		);
 
 
@@ -318,6 +320,7 @@ begin
 			ACTIVE          => timing_active,
 			QUERY_CELL      => query_cell,
 			CELL_CONTENT    => query_cell_content,
+			GAME_OVER       => game_over,
 			COLOR           => view_color
 		);
 

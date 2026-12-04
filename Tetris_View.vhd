@@ -9,7 +9,8 @@ use work.vga_package.all;
 --
 -- Geometry (same as the old framebuffer View):
 --   black background,
---   red 1-pixel outline from (8, 8) to (208, 408) inclusive,
+--   red 1-pixel outline from (8, 8) to (208, 408) inclusive (white while
+--   GAME_OVER = '1'; the final board stays visible),
 --   cell (c, r) drawn as a 19 x 19 block from (8 + 20c + 1, 8 + 20r + 1)
 --   to (8 + 20c + 19, 8 + 20r + 19) in Lookup_color(shape) when filled.
 --
@@ -39,6 +40,9 @@ entity Tetris_View is
 		-- Connections with Tetris_Datapath
 		QUERY_CELL     : out block_pos_type;
 		CELL_CONTENT   : in  board_cell_type;
+
+		-- From Tetris_Controller
+		GAME_OVER      : in  std_logic;
 
 		-- Pixel colour, one pixel after PIXEL_X / PIXEL_Y; black outside the visible area
 		COLOR          : out color_type
@@ -137,7 +141,11 @@ begin
 				if (ACTIVE = '0') then
 					COLOR <= COLOR_BLACK;
 				elsif ((h_on_border and v_in_span) or (v_on_border and h_in_span)) then
-					COLOR <= COLOR_RED;
+					if (GAME_OVER = '1') then
+						COLOR <= COLOR_WHITE;
+					else
+						COLOR <= COLOR_RED;
+					end if;
 				elsif (in_block and CELL_CONTENT.filled = '1') then
 					COLOR <= Lookup_color(CELL_CONTENT.shape);
 				else

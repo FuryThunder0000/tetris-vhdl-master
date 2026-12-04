@@ -47,6 +47,7 @@ architecture Sim of tb_Tetris_Controller is
 	signal row_index       : integer range 0 to BOARD_ROWS-1;
 	signal new_piece       : std_logic;
 	signal new_piece_type  : piece_type;
+	signal game_over       : std_logic;
 	signal running         : boolean := true;
 	signal cycle           : natural := 0;
 begin
@@ -79,7 +80,8 @@ begin
 			CLEAR => clear, MOVE_DOWN => move_down, MOVE_LEFT => move_left,
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
 			REMOVE_ROW => remove_row, ROW_INDEX => row_index,
-			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type
+			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type,
+			GAME_OVER => game_over
 		);
 
 	monitor : process(clock)
@@ -100,6 +102,9 @@ begin
 				report "two piece commands in the same cycle" severity error;
 			assert not (prev_cmd and cmds > 0)
 				report "piece commands in two consecutive cycles" severity error;
+			-- Every spawn in this testbench gets CAN_MOVE_DOWN = '1' in time.
+			assert game_over = '0'
+				report "unexpected game over" severity error;
 			prev_cmd := cmds > 0;
 		end if;
 	end process;
@@ -249,6 +254,7 @@ begin
 		-- Lock: the next fall with CAN_MOVE_DOWN = '0' merges and spawns.
 		can_move_down <= '0';
 		Next_pulse(merge, 60 * TICK, "MERGE", t0);
+		can_move_down <= '1';   -- the new piece is free (no game over)
 		if new_piece /= '1' then
 			Fail("NEW_PIECE not issued with MERGE");
 		end if;
@@ -292,10 +298,16 @@ begin
 		can_move_down <= '0';
 		for i in 1 to 700 loop
 			Next_pulse(new_piece, 20 * TICK, "NEW_PIECE", t0);
+			-- free the new piece for the spawn check, then block it again
+			can_move_down <= '1';
 			shape_count(new_piece_type.shape) := shape_count(new_piece_type.shape) + 1;
 			if new_piece_type /= Piece_of(new_piece_type.shape) then
 				Fail("NEW_PIECE_TYPE blocks do not match " & shape_type'image(new_piece_type.shape));
 			end if;
+			-- The spawn check waits for the row check (about 20 cycles), then
+			-- for a tick: keep the piece free for 8 ticks (falls every 10).
+			for k in 1 to 8 * TICK loop Step; end loop;
+			can_move_down <= '0';
 		end loop;
 		for sh in shape_type loop
 			report "  " & shape_type'image(sh) & ": " & integer'image(shape_count(sh)) & " spawns" severity note;

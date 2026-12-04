@@ -77,7 +77,8 @@ begin
 	view : entity work.Tetris_View
 		port map (CLOCK => clock, RESET_N => reset_n, PIXEL_TICK => pixel_tick,
 		          PIXEL_X => x, PIXEL_Y => y, ACTIVE => active,
-		          QUERY_CELL => query_cell, CELL_CONTENT => cell_content, COLOR => color);
+		          QUERY_CELL => query_cell, CELL_CONTENT => cell_content,
+		          GAME_OVER => '0', COLOR => color);
 
 	datapath : entity work.Tetris_Datapath
 		port map (CLOCK => clock, RESET_N => reset_n,
