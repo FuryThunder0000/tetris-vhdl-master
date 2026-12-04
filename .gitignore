@@ -1,0 +1,27 @@
+# Quartus build output
+db/
+incremental_db/
+output_files/
+simulation/
+greybox_tmp/
+*.rpt
+*.summary
+*.smsg
+*.done
+*.pin
+*.sof
+*.pof
+*.jdi
+*.qws
+*.bak
+*.log
+*.qarlog
+*.sld
+*.dpf
+# GHDL / simulation output
+sim/work/
+*.cf
+*.o
+*.ghw
+*.vcd
+*.ppm
