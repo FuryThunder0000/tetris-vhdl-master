@@ -78,6 +78,7 @@ gets its own branch, cut from the tip of the previous step, and is never merged 
 | 4 | Temporary inputs | KEY3 = left, KEY2 = down (soft drop), KEY1 = right, KEY0 = rotate, all active low. SW0 = start/pause, SW1 = hard drop, SW2 = hold, SW3 = spare, SW17 = global reset. Left/right/down auto-repeat; rotate on the press edge only; any switch change is one action (synchroniser + debounce + edge detector). An 8-bit `buttons` vector (0 left, 1 right, 2 down, 3 up/hard drop, 4 rotate, 5 hold, 6 start/pause, 7 spare) is built by one module, so the gamepad later replaces only that module. |
 | 5 | Blanking signal | `ACTIVE = '1'` inside the visible area; `VGA_BLANK_N <= active` |
 | - | SW17 polarity | Chosen in Step 1: SW17 **up** (logic 1) holds the design in reset; down = run |
+| 6 | Phase 2 inputs | Task-list version (task 15): KEY buttons, no edge detection, moves only on `move_time` (10 ticks), KEY2 held = faster fall; plus a 2-flop synchroniser per button. Mapping KEY3 left, KEY2 down/accelerate, KEY1 right, KEY0 rotate. The richer scheme (auto-repeat, rotate on press, switch actions, 8-bit `buttons` vector) moves to Phase 3 with the gamepad; hard drop, hold and pause are not planned unless requested. |
 
 ## Step 1 results (`step-01-vga-cleanup`)
 
@@ -137,11 +138,33 @@ confirming `CLOCK_50 = PIN_AD15`.
   implement by inverting the register. The registers still power up and reset to the
   right value; the old project showed the same warning.
 
+## Step 3 results (`step-03-board`, task 6)
+
+- The board register logic already matched the brief; no functional change:
+  - `board` is a 10 x 20 array of `filled` + `shape` registers;
+  - priority `CLEAR` > `REMOVE_ROW` > `MERGE`; `REMOVE_ROW` copies rows
+    1..`ROW_INDEX` from the row above and empties row 0; rows below `ROW_INDEX` keep
+    their contents;
+  - `RowCheck` looks at the board only (the falling piece never counts);
+  - `CellQuery` returns the board cell overridden by the falling piece.
+- Tidy-ups with no effect on the netlist: `AffectedByMerge` no longer lists `board` in
+  its sensitivity list; dead default assignments removed from `CellQuery`.
+- `CellQuery` speed: one 200:1 mux on 8 bits plus four comparators. The View path has
+  7.127 ns of slack at a single 20 ns cycle (it really has two), so no restructuring is
+  needed; Step 12 re-checks it.
+- `sim/tb_Tetris_Datapath_board` drives the Datapath like the Controller and keeps its
+  own model of the board and falling piece. After every command it queries all 200
+  cells and all 20 rows (2,200 checks): reset, five squares filling rows 18-19 (checked
+  before and after `MERGE`, `MERGE` together with `NEW_PIECE`), a stack on top,
+  `REMOVE_ROW(19)` twice, `REMOVE_ROW(17)` with rows 18-19 left untouched, `CLEAR`.
+  It also checks `CAN_MOVE_DOWN` while dropping. Three injected bugs (off-by-one in
+  `REMOVE_ROW`, wrong overlay shape, wrong merged shape) are all caught.
+- Finding: the combinational `NextFallingPiece` computes `col + 1`, `col - 1` or
+  rotated positions with no range guard. It is safe with the Controller's one-cycle
+  pulses but fails a simulation bound check if a move command is held while the piece
+  is at a wall. Step 9 (rotation) will make these computations range-safe.
+- Compile: identical to Step 2 (4,634 LEs, worst setup slack 6.344 ns).
+
 ## Open questions (waiting for answers)
 
 5. Square rotation (Step 9).
-6. Temporary inputs: the task list (task 15) says KEY buttons with no edge detection,
-   moves only on `move_time` (10 ticks), down = accelerate (fall period 10 instead of 50).
-   The input scheme sent with the Step 1 answers adds auto-repeat, rotate on the press
-   edge, switches for start/pause, hard drop and hold, and an 8-bit `buttons` vector.
-   Which one applies to Phase 2?

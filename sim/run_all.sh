@@ -22,6 +22,7 @@ SOURCES=(
 TESTBENCHES=(
 	tb_VGA_Timing
 	tb_Tetris_View
+	tb_Tetris_Datapath_board
 )
 
 rm -rf "$WORK"
