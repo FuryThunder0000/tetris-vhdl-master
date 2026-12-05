@@ -10,6 +10,8 @@ Bit widths for integer and record types are the widths Quartus infers from the r
 
 Drawn version: `docs/img/block_diagram.png` (regenerate with
 `python docs/img/block_diagram.py docs/img/block_diagram.png`).
+A two-page PDF (this diagram, then testbench coverage, project status and the
+simulated screens) is `docs/Tetris_DE2_70_block_diagram.pdf` (same script, `.pdf` output).
 
 ![Block diagram](img/block_diagram.png)
 
