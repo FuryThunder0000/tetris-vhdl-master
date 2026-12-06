@@ -175,6 +175,6 @@ project.
 testbenches listed above.
 
 **License:** the original project is released under the
-[GNU General Public License](https://www.gnu.org/licenses/gpl.html). Its README doesn't
-name a GPL version, and the repository has no LICENSE file. This modified version is a
-derivative work and is distributed under the same GNU GPL terms.
+[GNU General Public License](https://www.gnu.org/licenses/gpl.html) without naming a
+version. This modified version is a derivative work, distributed under the
+**GNU General Public License version 3**. The full text is in [LICENSE](LICENSE).
