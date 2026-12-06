@@ -25,3 +25,4 @@ sim/work/
 *.ghw
 *.vcd
 *.ppm
+sim/out/

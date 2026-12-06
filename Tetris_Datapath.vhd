@@ -185,7 +185,7 @@ begin
 	
 	AffectedByMerge : process(board, falling_piece)
 	begin
-		cell_affected_by_merge <= ((others=> (others=>'0')));
+		cell_affected_by_merge <= (others => (others => '0'));
 		
 		for i in 0 to BLOCKS_PER_PIECE-1 loop	
 			cell_affected_by_merge(

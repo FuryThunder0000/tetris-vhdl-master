@@ -42,8 +42,11 @@ architecture RTL of Tetris_Controller is
 	constant FAST_FALL_SPEED      : integer := 10;
 	constant MOVEMENT_SPEED       : integer := 20;
 
-	signal   fall_speed           : integer range 1 to 100;
-	signal   time_to_next_fall    : integer range 0 to (fall_speed'high-1);
+	subtype  fall_speed_type      is integer range 1 to 100;
+	subtype  rnd_count_type       is integer range 0 to 6;
+
+	signal   fall_speed           : fall_speed_type;
+	signal   time_to_next_fall    : integer range 0 to (fall_speed_type'high-1);
 	signal   move_piece_down      : std_logic;
 
 	signal   time_to_next_move    : integer range 0 to MOVEMENT_SPEED-1;
@@ -56,7 +59,7 @@ architecture RTL of Tetris_Controller is
 	signal   row_check_state      : row_check_state_type;
 	
 	signal   random_piece         : piece_type;
-	signal   rnd_count_r          : integer range 0 to 6;
+	signal   rnd_count_r          : rnd_count_type;
 begin
 
 	CLEAR <= '0';
@@ -201,7 +204,7 @@ begin
 			rnd_count_r <= 0;
 		elsif (rising_edge(CLOCK)) then
 			if(TIME_10MS = '1' or BUTTON_RIGHT = '1' or BUTTON_LEFT = '1' or BUTTON_ROTATE = '1') then
-				if(rnd_count_r /= rnd_count_r'high-1) then
+				if(rnd_count_r /= rnd_count_type'high-1) then
 					rnd_count_r <= rnd_count_r + 1;
 				else
 					rnd_count_r <= 0;
