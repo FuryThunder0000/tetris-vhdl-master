@@ -30,42 +30,58 @@ entity Tetris_Controller is
 		ROW_INDEX       : out integer range 0 to (BOARD_ROWS-1);
 		NEW_PIECE       : out std_logic;
 		NEW_PIECE_TYPE  : out piece_type;
-		-- Connections with View
-		REDRAW          : out std_logic
+		-- Connection with the View
+		GAME_OVER       : out std_logic
 	);
 
 end entity;
 
 
 architecture RTL of Tetris_Controller is
-	constant STANDARD_FALL_SPEED  : integer := 50;
-	constant FAST_FALL_SPEED      : integer := 10;
-	constant MOVEMENT_SPEED       : integer := 20;
+	-- All speeds in TIME_10MS ticks
+	constant STANDARD_FALL_SPEED  : integer := 50;   -- 500 ms per row
+	constant FAST_FALL_SPEED      : integer := 10;   -- 100 ms per row while BUTTON_DOWN
+	constant MOVEMENT_SPEED       : integer := 10;   -- 100 ms between moves/rotations
 
-	signal   fall_speed           : integer range 1 to 100;
-	signal   time_to_next_fall    : integer range 0 to (fall_speed'high-1);
+	subtype  fall_speed_type      is integer range 1 to 100;
+
+	signal   normal_fall_speed    : fall_speed_type;  -- signal so that levels can change it later
+	signal   fall_speed           : fall_speed_type;
+	signal   time_to_next_fall    : integer range 0 to (fall_speed_type'high-1);
 	signal   move_piece_down      : std_logic;
 
 	signal   time_to_next_move    : integer range 0 to MOVEMENT_SPEED-1;
-	signal   move_time            : std_logic;	
+	signal   move_tick            : std_logic;
+	signal   move_tick_d          : std_logic;
+	signal   move_time            : std_logic;
 
 	type     row_check_state_type is (IDLE, CHECKING_ROW, WAIT_ROW_REMOVAL);
 	signal   row_check_req        : std_logic;
-	signal   row_check_ack        : std_logic;
 	signal   row_check_counter    : integer range 0 to BOARD_ROWS-1;
 	signal   row_check_state      : row_check_state_type;
 	
 	signal   random_piece         : piece_type;
-	signal   rnd_count_r          : integer range 0 to 6;
+	signal   random_shape         : integer range 0 to 6;
+
+	-- Game state. ST_RESTART lasts one cycle, between CLEAR and NEW_PIECE.
+	type     game_state_type      is (ST_PLAYING, ST_GAME_OVER, ST_RESTART);
+	signal   game_state           : game_state_type;
+	signal   spawn_check          : std_logic;   -- a piece was spawned, not checked yet
+	signal   any_button           : std_logic;
+	signal   any_button_prev      : std_logic;
 begin
 
-	CLEAR <= '0';
 	ROW_INDEX <= row_check_counter;
+	GAME_OVER <= '1' when (game_state = ST_GAME_OVER) else '0';
+	any_button <= BUTTON_LEFT or BUTTON_RIGHT or BUTTON_DOWN or BUTTON_ROTATE;
 	
-	fall_speed <=  FAST_FALL_SPEED when (BUTTON_DOWN = '1')
-	               else STANDARD_FALL_SPEED;
+	normal_fall_speed <= STANDARD_FALL_SPEED;
+	fall_speed        <= FAST_FALL_SPEED when (BUTTON_DOWN = '1')
+	                     else normal_fall_speed;
 				   
 				   
+	-- move_piece_down: one-cycle pulse every fall_speed ticks, one cycle
+	-- after the TIME_10MS tick.
 	TimedFall : process(CLOCK, RESET_N)
 	begin
 		if (RESET_N = '0') then
@@ -78,6 +94,10 @@ begin
 				if (time_to_next_fall = 0) then
 					time_to_next_fall <= fall_speed - 1;
 					move_piece_down   <= '1';
+				elsif (time_to_next_fall >= fall_speed) then
+					-- fall_speed just became shorter (BUTTON_DOWN pressed):
+					-- do not wait for the rest of the slow countdown
+					time_to_next_fall <= fall_speed - 1;
 				else
 					time_to_next_fall <= time_to_next_fall - 1;
 				end if;
@@ -86,18 +106,29 @@ begin
 	end process;
 			
 			
+	-- move_time: one-cycle pulse every MOVEMENT_SPEED ticks, THREE cycles
+	-- after the TIME_10MS tick (two cycles after move_piece_down).
+	-- Both timers count the same ticks from reset and 50 and 10 are
+	-- multiples of 10, so without the delay every fall would coincide with a
+	-- move and the move would be lost (always, while BUTTON_DOWN is held).
+	-- Two cycles also let the Datapath apply a MOVE_DOWN / MERGE / NEW_PIECE
+	-- before the CAN_* flags are used for the move decision.
 	TimedMove : process(CLOCK, RESET_N)
 	begin
 		if (RESET_N = '0') then
 			time_to_next_move  <= 0;
+			move_tick          <= '0';
+			move_tick_d        <= '0';
 			move_time          <= '0';
 		elsif rising_edge(CLOCK) then
-			move_time <= '0';
+			move_tick   <= '0';
+			move_tick_d <= move_tick;
+			move_time   <= move_tick_d;
 			
 			if (TIME_10MS = '1') then
 				if (time_to_next_move = 0) then
 					time_to_next_move  <= MOVEMENT_SPEED - 1;
-					move_time          <= '1';
+					move_tick          <= '1';
 				else
 					time_to_next_move  <= time_to_next_move - 1;
 				end if;
@@ -106,68 +137,106 @@ begin
 	end process;
 	
 	
+	-- Main game logic.
+	--   ST_PLAYING:   on move_piece_down, MOVE_DOWN if possible, else lock
+	--                 (MERGE + NEW_PIECE + row check). On move_time: rotate,
+	--                 left or right, each only if the CAN_* flag allows it.
+	--                 On the first tick after a spawn (once the row check is
+	--                 idle), CAN_MOVE_DOWN = '0' means the spawn is blocked:
+	--                 game over.
+	--   ST_GAME_OVER: no gravity, no moves; the board stays on screen. A new
+	--                 press of any button (rising edge, so a button still held
+	--                 from the game does not count) issues CLEAR.
+	--   ST_RESTART:   NEW_PIECE on the cleared board, back to ST_PLAYING.
 	Controller_RTL : process (CLOCK, RESET_N)
 	begin
 		if (RESET_N = '0') then
+			CLEAR           <= '0';
 			MERGE           <= '0';
 			NEW_PIECE       <= '0';
 			MOVE_DOWN       <= '0';
 			MOVE_LEFT       <= '0';
 			MOVE_RIGHT      <= '0';
-			ROTATE          <= '0';		
-			REDRAW          <= '0';
-			row_check_req   <= '0';				
+			ROTATE          <= '0';
+			row_check_req   <= '0';
+			NEW_PIECE_TYPE  <= PIECE_T;
+			game_state      <= ST_PLAYING;
+			spawn_check     <= '0';
+			any_button_prev <= '1';
 		elsif rising_edge(CLOCK) then
+			CLEAR           <= '0';
 			MERGE           <= '0';
 			NEW_PIECE       <= '0';
 			MOVE_DOWN       <= '0';
 			MOVE_LEFT       <= '0';
 			MOVE_RIGHT      <= '0';
-			ROTATE          <= '0';		
-			REDRAW          <= '0';
-			row_check_req   <= '0';	
-		
-			if (move_piece_down = '1') then
-				if (CAN_MOVE_DOWN = '1') then
-					MOVE_DOWN       <= '1';
-					REDRAW          <= '1';
-				else 
-					MERGE           <= '1';
-					NEW_PIECE       <= '1';
-					NEW_PIECE_TYPE  <= random_piece;
-					row_check_req   <= '1';	
-				end if;
-			elsif (move_time = '1') then
-				if (BUTTON_ROTATE = '1' and CAN_ROTATE = '1') then
-					ROTATE    <= '1';
-					REDRAW    <= '1';
-				elsif (BUTTON_LEFT = '1' and CAN_MOVE_LEFT = '1') then
-					MOVE_LEFT <= '1';
-					REDRAW    <= '1';
-				elsif (BUTTON_RIGHT = '1' and CAN_MOVE_RIGHT = '1') then
-					MOVE_RIGHT <= '1';
-					REDRAW     <= '1';
-				end if;				
-			end if;
-			
-			if (row_check_ack = '1') then
-				REDRAW <= '1';
-			end if;
+			ROTATE          <= '0';
+			row_check_req   <= '0';
+			any_button_prev <= any_button;
+
+			case game_state is
+
+				when ST_PLAYING =>
+					-- Blocked-spawn check, on the tick itself (the fall and move
+					-- pulses come 1 and 3 cycles after the tick).
+					if (spawn_check = '1' and TIME_10MS = '1' and row_check_state = IDLE) then
+						spawn_check <= '0';
+						if (CAN_MOVE_DOWN = '0') then
+							game_state <= ST_GAME_OVER;
+						end if;
+					end if;
+
+					if (move_piece_down = '1') then
+						if (CAN_MOVE_DOWN = '1') then
+							MOVE_DOWN       <= '1';
+						else
+							MERGE           <= '1';
+							NEW_PIECE       <= '1';
+							NEW_PIECE_TYPE  <= random_piece;
+							row_check_req   <= '1';
+							spawn_check     <= '1';
+						end if;
+					elsif (move_time = '1') then
+						if (BUTTON_ROTATE = '1' and CAN_ROTATE = '1') then
+							ROTATE     <= '1';
+						elsif (BUTTON_LEFT = '1' and CAN_MOVE_LEFT = '1') then
+							MOVE_LEFT  <= '1';
+						elsif (BUTTON_RIGHT = '1' and CAN_MOVE_RIGHT = '1') then
+							MOVE_RIGHT <= '1';
+						end if;
+					end if;
+
+				when ST_GAME_OVER =>
+					if (any_button = '1' and any_button_prev = '0') then
+						CLEAR      <= '1';
+						game_state <= ST_RESTART;
+					end if;
+
+				when ST_RESTART =>
+					NEW_PIECE      <= '1';
+					NEW_PIECE_TYPE <= random_piece;
+					spawn_check    <= '1';
+					game_state     <= ST_PLAYING;
+
+			end case;
 		end if;
 	end process;
 	
 	
+	-- Row check, started after every lock: scan from row 19 up to row 0.
+	-- On a complete row: pulse REMOVE_ROW (the rows above move down one)
+	-- and check the SAME row again, since the row that moved into it may be
+	-- complete too. Move up only when the current row is not complete.
 	Row_check : process(CLOCK, RESET_N)
 	begin
 	
 		if (RESET_N = '0') then
 			REMOVE_ROW            <= '0';
 			row_check_state       <= IDLE;
-			row_check_ack         <= '0';
+			row_check_counter     <= BOARD_ROWS - 1;
 			
 		elsif rising_edge(CLOCK) then
 			REMOVE_ROW        <= '0';
-			row_check_ack     <= '0';
 			
 			case (row_check_state) is
 			
@@ -185,7 +254,6 @@ begin
 						row_check_counter <= row_check_counter - 1;
 					else
 						row_check_state   <= IDLE;
-						row_check_ack     <= '1';
 					end if;
 				
 				when WAIT_ROW_REMOVAL =>
@@ -195,29 +263,23 @@ begin
 		end if;
 	end process;
 	
-	rand_shape : process(RESET_N, CLOCK)
-	begin
-		if (RESET_N = '0') then
-			rnd_count_r <= 0;
-		elsif (rising_edge(CLOCK)) then
-			if(TIME_10MS = '1' or BUTTON_RIGHT = '1' or BUTTON_LEFT = '1' or BUTTON_ROTATE = '1') then
-				if(rnd_count_r /= rnd_count_r'high-1) then
-					rnd_count_r <= rnd_count_r + 1;
-				else
-					rnd_count_r <= 0;
-				end if;
-			end if;			
-		end if;
-	end process;
-	
+	-- Random piece: free-running LFSR, sampled when NEW_PIECE is issued
+	-- (NEW_PIECE_TYPE <= random_piece in Controller_RTL).
+	random_generator : entity work.Random_Shape
+		port map (
+			CLOCK   => CLOCK,
+			RESET_N => RESET_N,
+			SHAPE   => random_shape,
+			STATE   => open
+		);
 
-	with rnd_count_r select random_piece <= 
-		PIECE_T when 0,
+	with random_shape select random_piece <=
+		PIECE_T      when 0,
 		PIECE_SQUARE when 1,
-		PIECE_STICK when 2,
-		PIECE_L when 3,
-		PIECE_LR when 4,
-		PIECE_DOG_L when 5,
-		PIECE_DOG_R when 6;
+		PIECE_STICK  when 2,
+		PIECE_L      when 3,
+		PIECE_LR     when 4,
+		PIECE_DOG_L  when 5,
+		PIECE_DOG_R  when 6;
 		
 end architecture;

@@ -1,0 +1,327 @@
+library ieee;
+use ieee.numeric_std.all;
+use ieee.std_logic_1164.all;
+use work.tetris_package.all;
+use work.vga_package.all;
+
+-- Top level for the Terasic DE2-70 (Cyclone II EP2C70F896C6).
+--
+-- One clock domain: CLOCK_50. Video runs on CLOCK_50 with a 25 MHz
+-- pixel_tick clock enable (toggle flip-flop). VGA_CLK for the ADV7123 DAC
+-- is a registered divide-by-2 output: it rises halfway through each pixel,
+-- one 50 MHz period after the RGB/BLANK registers change.
+--
+-- Temporary inputs (task 15), until the gamepad Input_Unit:
+--   KEY3 = left, KEY2 = down (faster fall), KEY1 = right, KEY0 = rotate,
+--   all active low, through a 2-flop synchroniser, no edge detection: the
+--   Controller acts on them only on its move_time pulse.
+--   SW17 = global reset (up = reset).
+
+entity Tetris_DE2_70 is
+	generic
+	(
+		TEST_PATTERN        : boolean := false  -- true: Step 1 colour bars instead of the View
+	);
+	port
+	(
+		CLOCK_50            : in  std_logic;
+		KEY                 : in  std_logic_vector(3 downto 0);
+		SW                  : in  std_logic_vector(17 downto 0);
+
+		VGA_R               : out std_logic_vector(9 downto 0);
+		VGA_G               : out std_logic_vector(9 downto 0);
+		VGA_B               : out std_logic_vector(9 downto 0);
+		VGA_HS              : out std_logic;
+		VGA_VS              : out std_logic;
+		VGA_CLK             : out std_logic;
+		VGA_BLANK_N         : out std_logic;
+		VGA_SYNC_N          : out std_logic
+	);
+end entity;
+
+
+architecture RTL of Tetris_DE2_70 is
+	constant TIME_10MS_CYCLES : positive := 500000;  -- 10 ms at 50 MHz
+
+	signal clock              : std_logic;
+	signal RESET_N            : std_logic;
+	signal reset_sync_reg     : std_logic;
+
+	-- Video
+	signal pixel_tick         : std_logic;
+	signal vga_clk_r          : std_logic;
+	signal timing_hs          : std_logic;
+	signal timing_vs          : std_logic;
+	signal timing_active      : std_logic;
+	signal pixel_x            : integer range 0 to 799;
+	signal pixel_y            : integer range 0 to 524;
+	signal view_color         : color_type;
+	signal pattern_color_r    : color_type;
+	signal pixel_color        : color_type;
+	signal hs_d               : std_logic;
+	signal vs_d               : std_logic;
+	signal active_d           : std_logic;
+	signal rgb_r              : color_type;
+	signal hs_r               : std_logic;
+	signal vs_r               : std_logic;
+	signal active_r           : std_logic;
+
+	-- Game
+	signal time_10ms          : std_logic;
+	signal key_sync           : std_logic_vector(3 downto 0);
+	signal button_left        : std_logic;
+	signal button_right       : std_logic;
+	signal button_down        : std_logic;
+	signal button_rotate      : std_logic;
+	signal rotate             : std_logic;
+	signal can_move_left      : std_logic;
+	signal can_move_right     : std_logic;
+	signal can_move_down      : std_logic;
+	signal can_rotate         : std_logic;
+	signal row_index          : integer range 0 to (BOARD_ROWS-1);
+	signal row_is_complete    : std_logic;
+	signal clear              : std_logic;
+	signal move_left          : std_logic;
+	signal move_right         : std_logic;
+	signal move_down          : std_logic;
+	signal merge              : std_logic;
+	signal remove_row         : std_logic;
+	signal new_piece          : std_logic;
+	signal new_piece_type     : piece_type;
+	signal query_cell         : block_pos_type;
+	signal query_cell_content : board_cell_type;
+	signal game_over          : std_logic;
+
+
+	-- 4-bit to 10-bit channel expansion by bit replication (0 -> 0, F -> 3FF)
+	function Expand_channel(c : std_logic_vector(3 downto 0)) return std_logic_vector is
+	begin
+		return c & c & c(3 downto 2);
+	end function;
+
+
+	-- Step 1 test pattern: white frame on the edge of the visible area,
+	-- ten 64-pixel colour bars on the top half, 32-pixel checkerboard below.
+	function Test_pattern_color(x : natural; y : natural) return color_type is
+		variable xu : unsigned(9 downto 0);
+		variable yu : unsigned(9 downto 0);
+	begin
+		xu := to_unsigned(x, 10);
+		yu := to_unsigned(y, 10);
+
+		if (x = 0 or x = 639 or y = 0 or y = 479) then
+			return COLOR_WHITE;
+		elsif (y < 240) then
+			case to_integer(xu(9 downto 6)) is
+				when 0      => return COLOR_WHITE;
+				when 1      => return COLOR_YELLOW;
+				when 2      => return COLOR_CYAN;
+				when 3      => return COLOR_GREEN;
+				when 4      => return COLOR_MAGENTA;
+				when 5      => return COLOR_RED;
+				when 6      => return COLOR_BLUE;
+				when 7      => return COLOR_ORANGE;
+				when 8      => return X"888";
+				when others => return COLOR_BLACK;
+			end case;
+		elsif ((xu(5) xor yu(5)) = '1') then
+			return COLOR_WHITE;
+		else
+			return COLOR_BLACK;
+		end if;
+	end function;
+
+begin
+
+	clock <= CLOCK_50;
+
+	-- Push buttons: synchronise, then invert (they are active low).
+	key_synchroniser : entity work.Synchroniser
+		generic map (WIDTH => 4)
+		port map (CLOCK => clock, D => KEY, Q => key_sync);
+
+	button_left   <= not key_sync(3);
+	button_down   <= not key_sync(2);
+	button_right  <= not key_sync(1);
+	button_rotate <= not key_sync(0);
+
+
+	reset_sync : process(clock)
+	begin
+		if rising_edge(clock) then
+			reset_sync_reg <= not SW(17);
+			RESET_N        <= reset_sync_reg;
+		end if;
+	end process;
+
+
+	timegen : process(clock, RESET_N)
+		variable counter : integer range 0 to (TIME_10MS_CYCLES-1);
+	begin
+		if (RESET_N = '0') then
+			counter   := 0;
+			time_10ms <= '0';
+		elsif rising_edge(clock) then
+			if (counter = TIME_10MS_CYCLES-1) then
+				counter   := 0;
+				time_10ms <= '1';
+			else
+				counter   := counter + 1;
+				time_10ms <= '0';
+			end if;
+		end if;
+	end process;
+
+
+	-- 25 MHz pixel enable and the matching DAC clock. Both toggle every
+	-- 50 MHz cycle; vga_clk_r is a separate register so it can sit in the
+	-- output pin's I/O register.
+	pixel_clock : process(clock, RESET_N)
+	begin
+		if (RESET_N = '0') then
+			pixel_tick <= '0';
+			vga_clk_r  <= '0';
+		elsif rising_edge(clock) then
+			pixel_tick <= not pixel_tick;
+			vga_clk_r  <= not vga_clk_r;
+		end if;
+	end process;
+
+
+	vga_timing : entity work.VGA_Timing
+		port map (
+			CLOCK      => clock,
+			RESET_N    => RESET_N,
+			PIXEL_TICK => pixel_tick,
+			H_SYNC     => timing_hs,
+			V_SYNC     => timing_vs,
+			ACTIVE     => timing_active,
+			PIXEL_X    => pixel_x,
+			PIXEL_Y    => pixel_y
+		);
+
+
+	-- Video pipeline, all stages on the pixel tick:
+	--   timing (x, y, syncs) -> View / test pattern (COLOR, 1 pixel late)
+	--   -> output registers (1 more pixel).
+	-- HSYNC, VSYNC and ACTIVE go through the same two stages, so colour,
+	-- syncs and blanking leave the FPGA aligned.
+	video_align : process(clock, RESET_N)
+	begin
+		if (RESET_N = '0') then
+			pattern_color_r <= COLOR_BLACK;
+			hs_d            <= '1';
+			vs_d            <= '1';
+			active_d        <= '0';
+		elsif rising_edge(clock) then
+			if (pixel_tick = '1') then
+				pattern_color_r <= Test_pattern_color(pixel_x, pixel_y);
+				hs_d            <= timing_hs;
+				vs_d            <= timing_vs;
+				active_d        <= timing_active;
+			end if;
+		end if;
+	end process;
+
+	pixel_color <= pattern_color_r when TEST_PATTERN else view_color;
+
+
+	-- Output stage. RGB is forced to black outside the visible area.
+	video_out : process(clock, RESET_N)
+	begin
+		if (RESET_N = '0') then
+			rgb_r    <= COLOR_BLACK;
+			hs_r     <= '1';
+			vs_r     <= '1';
+			active_r <= '0';
+		elsif rising_edge(clock) then
+			if (pixel_tick = '1') then
+				hs_r     <= hs_d;
+				vs_r     <= vs_d;
+				active_r <= active_d;
+				if (active_d = '1') then
+					rgb_r <= pixel_color;
+				else
+					rgb_r <= COLOR_BLACK;
+				end if;
+			end if;
+		end if;
+	end process;
+
+	VGA_R       <= Expand_channel(rgb_r(11 downto 8));
+	VGA_G       <= Expand_channel(rgb_r(7 downto 4));
+	VGA_B       <= Expand_channel(rgb_r(3 downto 0));
+	VGA_HS      <= hs_r;
+	VGA_VS      <= vs_r;
+	VGA_BLANK_N <= active_r;   -- ADV7123 BLANK is active low
+	VGA_SYNC_N  <= '0';        -- no sync on green: separate HS/VS go to the connector
+	VGA_CLK     <= vga_clk_r;
+
+
+	controller : entity work.Tetris_Controller
+		port map (
+			CLOCK           => clock,
+			RESET_N         => RESET_N,
+			TIME_10MS       => time_10ms,
+			BUTTON_LEFT     => button_left,
+			BUTTON_RIGHT    => button_right,
+			BUTTON_DOWN     => button_down,
+			BUTTON_ROTATE   => button_rotate,
+			CAN_MOVE_LEFT   => can_move_left,
+			CAN_MOVE_RIGHT  => can_move_right,
+			CAN_MOVE_DOWN   => can_move_down,
+			CAN_ROTATE      => can_rotate,
+			ROW_INDEX       => row_index,
+			ROW_IS_COMPLETE => row_is_complete,
+			CLEAR           => clear,
+			ROTATE          => rotate,
+			MOVE_DOWN       => move_down,
+			MOVE_LEFT       => move_left,
+			MOVE_RIGHT      => move_right,
+			MERGE           => merge,
+			NEW_PIECE       => new_piece,
+			REMOVE_ROW      => remove_row,
+			NEW_PIECE_TYPE  => new_piece_type,
+			GAME_OVER       => game_over
+		);
+
+
+	datapath : entity work.Tetris_Datapath
+		port map (
+			CLOCK           => clock,
+			RESET_N         => RESET_N,
+			CLEAR           => clear,
+			MOVE_DOWN       => move_down,
+			MOVE_LEFT       => move_left,
+			MOVE_RIGHT      => move_right,
+			ROTATE          => rotate,
+			MERGE           => merge,
+			NEW_PIECE       => new_piece,
+			REMOVE_ROW      => remove_row,
+			NEW_PIECE_TYPE  => new_piece_type,
+			CAN_MOVE_LEFT   => can_move_left,
+			CAN_MOVE_RIGHT  => can_move_right,
+			CAN_MOVE_DOWN   => can_move_down,
+			CAN_ROTATE      => can_rotate,
+			ROW_INDEX       => row_index,
+			ROW_IS_COMPLETE => row_is_complete,
+			QUERY_CELL      => query_cell,
+			CELL_CONTENT    => query_cell_content
+		);
+
+
+	view : entity work.Tetris_View
+		port map (
+			CLOCK           => clock,
+			RESET_N         => RESET_N,
+			PIXEL_TICK      => pixel_tick,
+			PIXEL_X         => pixel_x,
+			PIXEL_Y         => pixel_y,
+			ACTIVE          => timing_active,
+			QUERY_CELL      => query_cell,
+			CELL_CONTENT    => query_cell_content,
+			GAME_OVER       => game_over,
+			COLOR           => view_color
+		);
+
+end architecture;
