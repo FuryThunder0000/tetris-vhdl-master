@@ -183,9 +183,9 @@ begin
 	end process;
 	
 	
-	AffectedByMerge : process(board, falling_piece)
+	AffectedByMerge : process(falling_piece)
 	begin
-		cell_affected_by_merge <= ((others=> (others=>'0')));
+		cell_affected_by_merge <= (others => (others => '0'));
 		
 		for i in 0 to BLOCKS_PER_PIECE-1 loop	
 			cell_affected_by_merge(
@@ -208,15 +208,13 @@ begin
 	end process;
 	
 	
+	-- Combinational, read by the View at pixel rate: one 200:1 mux on the
+	-- 8-bit cell plus four position comparators. The View gives it a full
+	-- pixel (2 clock cycles at 50 MHz).
 	CellQuery : process(QUERY_CELL, board, falling_piece)
-		variable selected_cell : board_cell_type;
 	begin
-		CELL_CONTENT.filled <= '0';
-		CELL_CONTENT.shape  <= SHAPE_T; --indifferent
-		
-		selected_cell := board.cells(QUERY_CELL.col, QUERY_CELL.row);
 		-- At first attempt output the selected board cell
-		CELL_CONTENT <= selected_cell;
+		CELL_CONTENT <= board.cells(QUERY_CELL.col, QUERY_CELL.row);
 		
 		-- Override the output if one of the blocks of
 		-- the falling_piece occupy the selected cell
