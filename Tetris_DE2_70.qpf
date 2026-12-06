@@ -1,0 +1,8 @@
+# Quartus II project file, Tetris for the Terasic DE2-70.
+# Created for Quartus II 13.0 SP1 (last release with Cyclone II support).
+
+QUARTUS_VERSION = "13.0"
+
+# Revisions
+
+PROJECT_REVISION = "Tetris_DE2_70"
