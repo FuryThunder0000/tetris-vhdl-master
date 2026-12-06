@@ -37,7 +37,10 @@ package tetris_package is
 		blocks       : block_pos_array(0 to (BLOCKS_PER_PIECE-1));
 	end record;
 
-	-- Piece definitions
+	-- Piece definitions.
+	-- Every piece has BLOCKS_PER_PIECE = 4 blocks; block 0 is the rotation
+	-- pivot. Coordinates are relative to the piece's top-left corner and are
+	-- moved right by NEW_PIECE_OFFSET when the piece spawns.
 	constant PIECE_T : piece_type :=
 	(
 		shape  => SHAPE_T,
@@ -122,7 +125,11 @@ package tetris_package is
 		)
 	);	
 	
+	-- Columns added to a piece's definition when it spawns (columns 3..5).
+	constant NEW_PIECE_OFFSET : integer := BOARD_COLUMNS/2 - 2;
+
 	function Lookup_color(shape : shape_type) return color_type;
+	function Spawn_position(piece : piece_type) return piece_type;
 end package;
 
 
@@ -145,6 +152,19 @@ package body tetris_package is
 				color := COLOR_GREEN;
 		end case;
 		return color;
+	end function;
+
+	-- Piece placed at the spawn position: same shape and rows, columns
+	-- shifted by NEW_PIECE_OFFSET.
+	function Spawn_position(piece : piece_type)
+		return piece_type is
+		variable spawned : piece_type;
+	begin
+		spawned := piece;
+		for i in 0 to BLOCKS_PER_PIECE-1 loop
+			spawned.blocks(i).col := piece.blocks(i).col + NEW_PIECE_OFFSET;
+		end loop;
+		return spawned;
 	end function;
 
 end package body;

@@ -1,0 +1,313 @@
+# DE2-70 migration notes
+
+Working notes for moving Tetris-VHDL from the DE1 (framebuffer video) to the DE2-70
+(pixel-scan video). `docs/INTERFACE.md` describes the code; this file records the
+process, tools, and the places where the code differs from the plan.
+
+## Branches
+
+`main` holds the original sources, imported as received (commit `fe33d16`). Each step
+gets its own branch, cut from the tip of the previous step, and is never merged into
+`main` without review.
+
+| Step | Branch |
+|---|---|
+| 0 | `step-00-setup` |
+| 1 | `step-01-vga-cleanup` |
+| 2 | `step-02-grid` |
+| 3 | `step-03-board` |
+| 4 | `step-04-pieces` |
+| 5 | `step-05-controller-timing` |
+| 6 | `step-06-movement` |
+| 7 | `step-07-collisions` |
+| 8 | `step-08-row-clear` |
+| 9 | `step-09-rotation` |
+| 10 | `step-10-lfsr` |
+| 11 | `step-11-game-over` |
+| 12 | `step-12-freeze` |
+| 13 | `step-13-input-unit` |
+| 14 | `step-14-extras` (only if requested) |
+| 15 | `step-15-verification` |
+
+## Tools on the development machine
+
+| Tool | Version | Notes |
+|---|---|---|
+| Quartus II | 13.0 SP1 Web Edition (`C:\altera\13.0sp1`) | Not on `PATH`. Last release with Cyclone II support; `EP2C70F896C6` is available. The project was created with 10.1. |
+| GHDL | 6.0.0 | On `PATH`. `altera_mf` can be analysed from `quartus/eda/sim_lib` with `-fsynopsys`. |
+| ModelSim-Altera Starter | from Quartus 13.0 SP1 | Available, not used so far. |
+
+## Baseline results (`main`, untouched, EP2C20F484C7, Quartus 13.0 SP1)
+
+- Full compile succeeds: 0 errors, 425 warnings.
+- 4,974 LEs (27 %), 1,472 registers, 59 pins, 1 PLL, no memory bits.
+- Worst setup slack: 2.792 ns on the 100 MHz video clock, 6.223 ns on the 50 MHz game
+  clock. Hold slack: 0.445 ns.
+- Design Assistant: 36 unsynchronised clock-domain crossings (View at 50 MHz to Framebuffer
+  at 100 MHz, and the reset).
+- GHDL: does not analyse as-is (see D13). With those three lines patched (in a scratch
+  copy only), the whole design elaborates with `--std=08`.
+
+## Discrepancies between the brief and the code
+
+| # | Brief says | Code does | Effect on the plan |
+|---|---|---|---|
+| D1 | `rand_shape` is a 3-bit counter | `integer range 0 to 6` counter that wraps at `'high-1`, so it only takes values 0..5. **`PIECE_DOG_R` never spawns.** It advances on every `TIME_10MS` and on every 50 MHz cycle while left, right or rotate is held. | Step 10 replaces it anyway. |
+| D2 | Step 5: make `fall_speed` a signal | It is already a signal (`10` when `BUTTON_DOWN`, else `50`) | Step 5 only needs the 10-tick `MOVEMENT_SPEED` and the `REDRAW` removal. |
+| D3 | Step 8: change the row check to re-check the same row after a removal | The FSM already does this: after `REMOVE_ROW` it goes through `WAIT_ROW_REMOVAL` back to `CHECKING_ROW` without decrementing, scans 19 down to 0, then returns to `IDLE` | Step 8 becomes a testbench plus small fixes (`row_check_counter` has no reset value). |
+| D4 | Step 9: replace rotation with `x_new = x_p - (y - y_p)`, `y_new = y_p + (x - x_p)` | Same formula already in `NextFallingPiece` (clockwise on screen, y down). No range protection: a rotation near a wall produces an out-of-range integer. `CAN_ROTATE <= '1'` confirmed. | Step 9 adds the real `CAN_ROTATE` check; the formula stays. |
+| D5 | Step 4: falling piece not written into the board | Confirmed: `CellQuery` overlays it, `MERGE` writes it | Holds. But the reset piece is `PIECE_SQUARE` **without** the spawn offset, so after reset the first piece is always a square in the top-left corner. |
+| D6 | 50 MHz game clock | 50 MHz comes from `PLL.c1`, not from `CLOCK_50`; the reset synchroniser runs on `CLOCK_50`, so `RESET_N` is asynchronous to the logic it resets | Step 1 moves everything onto `CLOCK_50` and synchronises reset on that clock. |
+| D7 | Old active area 512x480 | `VGA_Timing` uses 800 x 527 total (vertical front porch 11 and back porch 34; standard is 10 and 33, total 525), about 59.3 Hz. Its registered state machine is off by one: 513 active pixels per line (x reaches 512) and 481 active lines (y reaches 480). | Step 1 rewrites `VGA_Timing` with standard counters. |
+| D8 | `blank` is an "active display flag" | Old `BLANK = '1'` means blanking (outside the active area) | Resolved in Step 1: the new `VGA_Timing` outputs `ACTIVE` (`'1'` inside the visible area) and `VGA_BLANK_N <= active`, as in your reference design. |
+| D9 | `CLEAR` exists | Controller ties `CLEAR <= '0'`; nothing ever clears the board | Step 11 drives it. |
+| D10 | `NEW_PIECE_TYPE` | It is a full `piece_type` record (shape plus 4 block positions, 43 bits), not just a shape | Kept as is. |
+| D11 | Buttons | `KEY` goes straight into the Controller with no synchroniser | Step 6 adds 2-flop synchronisers (the Step 13 `Synchroniser`). |
+| D12 | `.qsf` file list | Case mismatches with the real file names: `VGA_package.vhd` vs `vga_package.vhd`, `VGA_Framebuffer.vhd` vs `VGA_FrameBuffer.vhd` (works on Windows only). References to missing files: `Tetris_DE1.dpf`, `../../Temp/testfpga2/signal_tap.stp`. `ram.qip` is empty and unreferenced. | Fixed in the Step 1 `.qsf` rewrite. |
+| D13 | Portable VHDL | `'high` on scalar objects (`fall_speed'high`, `rnd_count_r'high`, `counter'high`) is accepted by Quartus but rejected by GHDL in every standard. Expressions in port maps (`not(KEY(3))`) need VHDL-2008. `Tetris_Datapath` also wrapped a 2-D `others` aggregate in an extra pair of parentheses, which GHDL rejects without `-frelaxed`. | All fixed in Step 1 without behaviour changes (subtypes in the Controller, constant in the top level, intermediate button signals, aggregate parentheses removed). The design is VHDL-93; testbenches use `--std=08`. |
+| D14 | Square rotation | `PIECE_SQUARE` uses a corner as the pivot, so rotation moves the square by one cell | Open question 5. |
+| D15 | Geometry "20 px cells with 1 px gap" | 19 x 19 px blocks on a 20 px pitch; gap lines at x = 8 + 20k and y = 8 + 20k; the red border lies on the outer gap lines (8..208, 8..408) | Step 2 reproduces this exactly. |
+
+## Decisions
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Resolution | 640x480 @ 60 Hz, standard timing (800 x 525, 25 MHz) |
+| 2 | Project name | Renamed to `Tetris_DE2_70` (entity, top file, `.qpf`, `.qsf`, `.sdc`) |
+| 3 | Pixel clock | Toggle flip-flop on `CLOCK_50` gives the 25 MHz `pixel_tick` enable; `VGA_CLK` is a second toggle register on an output pin |
+| 4 | Temporary inputs | KEY3 = left, KEY2 = down (soft drop), KEY1 = right, KEY0 = rotate, all active low. SW0 = start/pause, SW1 = hard drop, SW2 = hold, SW3 = spare, SW17 = global reset. Left/right/down auto-repeat; rotate on the press edge only; any switch change is one action (synchroniser + debounce + edge detector). An 8-bit `buttons` vector (0 left, 1 right, 2 down, 3 up/hard drop, 4 rotate, 5 hold, 6 start/pause, 7 spare) is built by one module, so the gamepad later replaces only that module. |
+| 5 | Blanking signal | `ACTIVE = '1'` inside the visible area; `VGA_BLANK_N <= active` |
+| - | SW17 polarity | Chosen in Step 1: SW17 **up** (logic 1) holds the design in reset; down = run |
+| 6 | Phase 2 inputs | Task-list version (task 15): KEY buttons, no edge detection, moves only on `move_time` (10 ticks), KEY2 held = faster fall; plus a 2-flop synchroniser per button. Mapping KEY3 left, KEY2 down/accelerate, KEY1 right, KEY0 rotate. The richer scheme (auto-repeat, rotate on press, switch actions, 8-bit `buttons` vector) moves to Phase 3 with the gamepad; hard drop, hold and pause are not planned unless requested. |
+| 5b | Square rotation | The square does not rotate (`CAN_ROTATE = 0`, `ROTATE` ignored) |
+| 7 | Game over | Any KEY restarts (`CLEAR` then `NEW_PIECE`); the View shows game over with a white border |
+
+## Step 1 results (`step-01-vga-cleanup`)
+
+- Pins: Terasic DE2-70 user manual v1.01, Tables 5.1, 5.2, 5.5, 5.11. The text of
+  Table 5.5 came out of the PDF with misaligned rows; `CLOCK_50 = PIN_AD15` follows the
+  row order and the description column, and the fitter confirms AD15 is a dedicated clock
+  input (it drives global clock GCLK14).
+- `SW[7]` is on the nCEO dual-purpose pin (AD25), so the `.qsf` releases nCEO as regular
+  I/O after configuration.
+- ADV7123: `VGA_BLANK_N <= active` (from your reference design), `VGA_SYNC_N <= '0'`
+  (no sync on green), RGB forced to 0 outside the visible area, `VGA_CLK` rising halfway
+  through each pixel. **Not checked against the ADV7123 datasheet**: analog.com refused
+  the download from this machine.
+- Compile (Quartus 13.0 SP1, EP2C70F896C6): 0 errors, 34 warnings; 89 LEs, 61 registers,
+  58 pins, no PLL. Worst setup slack 13.482 ns, hold 0.391 ns (slow model). The Controller
+  and Datapath are synthesised away for now because the View stub does not read
+  `CELL_CONTENT` and nothing else uses their outputs.
+- `sim/tb_VGA_Timing` passes: HSYNC 32 us / 96 px low / falls at x = 656, VSYNC 16.8 ms /
+  2 lines low / falls at y = 490, 640 x 480 active, x 0..639, y 0..479.
+
+## Task list (`Tetris_Taches_et_Etapes.pdf`)
+
+Current scope: Phase 1 (tasks 4, 5, 6) and Phase 2 (tasks 7 to 16), plus the testbenches
+of task 29 as each module is written. Setup tasks 1 to 3 are not tracked further.
+Steps 1 to 11 of the brief are the same as the PDF's steps 1 to 11.
+
+The pin list was re-checked against the user manual the team uses
+(`DE2_70_User_manual_v105.pdf`, cover "Version 1.03", history up to V1.04): all 58
+location assignments in the `.qsf` match, and its clock table (Table 5.5) is aligned,
+confirming `CLOCK_50 = PIN_AD15`.
+
+## Step 2 results (`step-02-grid`, task 5)
+
+- `Tetris_View` is now the pixel-scan renderer. Per axis, a cell counter and a 0..19
+  sub-pixel counter advance with the beam (no divider). They are loaded on each pixel
+  tick with the values of the next pixel, so they always match `PIXEL_X` / `PIXEL_Y`.
+- Latency choice: **one pixel**. `QUERY_CELL` comes straight from the counter registers,
+  the Datapath answers combinationally within the same pixel (2 clock cycles), and
+  `COLOR` is registered on the next pixel tick. The top level delays HSYNC, VSYNC and
+  ACTIVE by one pixel (`video_align`) so colour, syncs and blanking stay aligned; the
+  test pattern goes through the same stage.
+- `REDRAW` is no longer an input of the View. The Controller still drives it (unused)
+  until Step 5 removes it.
+- `TEST_PATTERN` now defaults to `false`: the board shows the View.
+- `sim/tb_Tetris_View` renders one frame from a fixed test board and compares all
+  307,200 visible pixels with a reference model of the old geometry (division-based,
+  independent of the counters); it also checks the outline pixel count (1,200) and the
+  block pixel count (19 x 19 per filled cell). Image: `docs/img/step02_view_frame.png`.
+- Compile: 0 errors; 4,634 LEs (7 %), 1,389 registers. The Controller and Datapath are
+  now used, so they are no longer optimised away. Worst setup slack 6.344 ns, on the
+  game logic (Datapath `falling_piece`/`board` -> `CAN_MOVE_DOWN` -> Controller
+  `NEW_PIECE_TYPE`). The View path (`v_cell` -> CellQuery mux -> `COLOR`) has 7.127 ns
+  of slack even when timed as a single 20 ns cycle; it really has two cycles because it
+  only updates on the pixel enable.
+- Critical warning 18010 "will power up to High" for `h_cell` / `v_cell`: their reset
+  value ("outside the board", 11 and 21) has bits at 1, which Cyclone II registers
+  implement by inverting the register. The registers still power up and reset to the
+  right value; the old project showed the same warning.
+
+## Step 3 results (`step-03-board`, task 6)
+
+- The board register logic already matched the brief; no functional change:
+  - `board` is a 10 x 20 array of `filled` + `shape` registers;
+  - priority `CLEAR` > `REMOVE_ROW` > `MERGE`; `REMOVE_ROW` copies rows
+    1..`ROW_INDEX` from the row above and empties row 0; rows below `ROW_INDEX` keep
+    their contents;
+  - `RowCheck` looks at the board only (the falling piece never counts);
+  - `CellQuery` returns the board cell overridden by the falling piece.
+- Tidy-ups with no effect on the netlist: `AffectedByMerge` no longer lists `board` in
+  its sensitivity list; dead default assignments removed from `CellQuery`.
+- `CellQuery` speed: one 200:1 mux on 8 bits plus four comparators. The View path has
+  7.127 ns of slack at a single 20 ns cycle (it really has two), so no restructuring is
+  needed; Step 12 re-checks it.
+- `sim/tb_Tetris_Datapath_board` drives the Datapath like the Controller and keeps its
+  own model of the board and falling piece. After every command it queries all 200
+  cells and all 20 rows (2,200 checks): reset, five squares filling rows 18-19 (checked
+  before and after `MERGE`, `MERGE` together with `NEW_PIECE`), a stack on top,
+  `REMOVE_ROW(19)` twice, `REMOVE_ROW(17)` with rows 18-19 left untouched, `CLEAR`.
+  It also checks `CAN_MOVE_DOWN` while dropping. Three injected bugs (off-by-one in
+  `REMOVE_ROW`, wrong overlay shape, wrong merged shape) are all caught.
+- Finding: the combinational `NextFallingPiece` computes `col + 1`, `col - 1` or
+  rotated positions with no range guard. It is safe with the Controller's one-cycle
+  pulses but fails a simulation bound check if a move command is held while the piece
+  is at a wall. Step 9 (rotation) will make these computations range-safe.
+- Compile: identical to Step 2 (4,634 LEs, worst setup slack 6.344 ns).
+
+## Step 4 results (`step-04-pieces`, tasks 8 and 7)
+
+- Piece constants checked: all 7 have exactly 4 blocks and use block 0 as the pivot
+  (centre of the bar for T, L and LR; top middle for both DOG pieces; the second block
+  of the vertical STICK; a corner for the SQUARE, which will not rotate, see Step 9).
+  Documented in `tetris_package`.
+- New `NEW_PIECE_OFFSET` constant and `Spawn_position` function in `tetris_package`.
+  The Datapath uses it both for `NEW_PIECE` and at reset, so the reset piece now appears
+  at the normal spawn place (columns 3..5) instead of the top-left corner (D5 fixed).
+- Confirmed: the falling piece is never written into the board; `CellQuery` overlays it
+  and `MERGE` copies it.
+- New `sim/tb_tetris_model.vhd`: an independent reference model (board, overlay, merge,
+  row removal, moves, rotation, fit test) shared by the testbenches.
+- `sim/tb_Tetris_Datapath_View`: real Datapath + VGA_Timing + View. It spawns each of
+  the 7 pieces, renders a frame each time and checks the on-screen colour at the centre
+  of all 200 cells (1,800 checks over 9 frames). The pieces are then dropped and merged;
+  the last frame is `docs/img/step04_pieces_frame.png`.
+- `sim/ppm2png.py` converts the testbench frames to PNG.
+- Compile: 4,639 LEs, worst setup slack 6.788 ns.
+
+## Step 5 results (`step-05-controller-timing`, tasks 9 and 10)
+
+- `MOVEMENT_SPEED` changed from 20 to 10 ticks.
+- `fall_speed` is a signal fed by a new `normal_fall_speed` signal (50 ticks today) so
+  that Step 14 levels can lower it; `BUTTON_DOWN` selects 10 ticks.
+- When `BUTTON_DOWN` is pressed in the middle of a slow countdown, the countdown is cut
+  to the fast period instead of finishing the remaining (up to 49) slow ticks.
+- **Bug found and fixed.** Both timers count the same ticks from reset, and 50 and 10 are
+  both multiples of 10, so every fall pulse coincided with a move pulse and the fall had
+  priority. With the original code (and the new 10-tick move period) left, right and
+  rotate never worked while `BUTTON_DOWN` was held, and one move in five was lost
+  otherwise. `move_time` is now delayed by two clock cycles (three after the tick), so
+  it never coincides with `move_piece_down`, and the move decision always sees `CAN_*`
+  flags that already include the previous command.
+- `REDRAW` removed from the Controller ports, from every assignment and from the top level.
+  `row_check_ack` is now unread (Quartus warning 10036); Step 11 uses it.
+- `sim/tb_Tetris_Controller` (Controller alone, `TIME_10MS` every 4 clocks): fall period
+  50 ticks, fast period 10 ticks and quick switch, move period 10 ticks with and without
+  `BUTTON_DOWN`, aligned timers from reset (10 moves and 10 falls in 100 ticks),
+  `CAN_*` gating, priority rotate > left > right, lock = `MERGE` + `NEW_PIECE` in one
+  cycle and no `MOVE_DOWN`. A monitor checks every cycle that at most one piece command
+  is issued and never in two consecutive cycles. The original undelayed `move_time` is
+  caught (0 moves in 100 ticks while down is held).
+- `sim/tb_Tetris_Game` (Controller + Datapath): the reset square falls 18 rows, locks on
+  the floor, and the next piece locks on top of it.
+- Compile: 4,635 LEs, worst setup slack 6.773 ns.
+
+## Step 6 results (`step-06-movement`, task 15)
+
+- Option A (task list): KEY3 left, KEY2 down (faster fall), KEY1 right, KEY0 rotate,
+  active low, no edge detection; the Controller moves only on `move_time` and only when
+  the matching `CAN_*` flag is set.
+- New `Synchroniser` entity (task 18, generic width, two flip-flops per input). The four
+  KEY inputs go through it before the inversion. SW17 already had its own 2-flop reset
+  synchroniser.
+- `sim/tb_Synchroniser`: inputs change at random times; after every edge the output
+  must equal the input of the previous edge (2,000 edges). A single-flop version is
+  caught.
+- `sim/tb_Tetris_Game` extended: holding left moves the piece to column 0 and the moves
+  stop by themselves (`CAN_MOVE_LEFT` = 0); same to column 9 with right; holding down
+  gives one row every 10 ticks.
+- Compile: 4,639 LEs, worst setup slack 6.369 ns. The `KEY[*]` false path in the `.sdc`
+  now matches real pins.
+- Still to do on the board: check that the buttons move and drop the piece.
+
+## Step 7 results (`step-07-collisions`, task 11)
+
+- `CanMove_Signals` confirmed correct, no change: for each of the 4 blocks, left/right
+  test the wall and the neighbouring cell, down tests the floor and the cell below.
+- `sim/tb_Tetris_Datapath_moves`: model-based random play. 400 pieces with random
+  shapes; half get random moves, half are played where they land lowest (fills rows);
+  each is dropped and merged, complete rows are removed bottom-up, and a blocked spawn
+  clears the board. Before every action the four `CAN_*` flags are compared with the
+  model (about 10,500 checks), and all 200 cells after every lock.
+- Coverage counters show every refusal reason was exercised: left wall about 1,600,
+  left cell about 1,100, right wall about 1,100, right cell about 1,100, floor 65, cell
+  below about 2,700; 10 rows cleared, 12 restarts. Two injected bugs (left neighbour
+  ignored, floor one row too high) are both caught.
+- Rotation checks are built in (`CHECK_ROTATION` generic) and switched on in Step 9.
+- Design unchanged since Step 6 (same compile result).
+
+## Step 8 results (`step-08-row-clear`, task 12)
+
+- The row-check FSM (`IDLE`, `CHECKING_ROW`, `WAIT_ROW_REMOVAL`) already scans from
+  row 19 to row 0, pulses `REMOVE_ROW` on a complete row, re-checks the same row, moves
+  up only when the row is not complete, and returns to `IDLE` (D3). Changes: a reset
+  value for `row_check_counter` and a comment describing the algorithm.
+- `sim/tb_Tetris_Controller_rows`: Controller + a row model that behaves like the
+  Datapath. The pass criterion is the specification itself: after the check, no row is
+  complete, the incomplete rows keep their order packed at the bottom, the number of
+  `REMOVE_ROW` pulses equals the number of complete rows, and `REMOVE_ROW` never hits an
+  incomplete row. 11 cases: none, 1, 2, 3 and 4 stacked rows, non-adjacent rows
+  (19, 17, 10), two pairs around a gap, 4 rows in the middle, the top row, top and
+  bottom, every row. Moving up after a removal instead of re-checking is caught.
+- Compile: 4,644 LEs, worst setup slack 6.946 ns.
+
+## Step 9 results (`step-09-rotation`, task 13)
+
+- Rotation stays clockwise around block 0: `col' = pc - (row - pr)`,
+  `row' = pr + (col - pc)` (rows grow downwards). New `RotatedBlocks` process computes
+  the 4 rotated blocks once; both `CAN_ROTATE` and `NextFallingPiece` use it.
+- `CAN_ROTATE` is real (was hard-wired to `'1'`): `'0'` if a rotated block is outside
+  the board (sides, floor or above row 0) or on a filled cell.
+- Square (decision 5): `CAN_ROTATE = '0'` and `ROTATE` is ignored for `SHAPE_SQUARE`.
+  A 2x2 square has no centre cell, so no integer pivot keeps it in place.
+- `NextFallingPiece` is range-safe: moves and rotations are computed in a wider range
+  (`wide_pos_type`) and applied only if the whole piece stays inside the board, so a
+  command issued at a wall can no longer produce out-of-range positions (Step 3 finding).
+- Behaviour to know: a piece touching row 0 cannot rotate if a block would go above the
+  board (for example a freshly spawned T); it can once it has fallen one row.
+- `sim/tb_Tetris_Datapath_moves` now runs with `CHECK_ROTATION = true`: about 6,700
+  allowed rotations, refusals at the wall (about 680), floor (5), top (about 1,100) and
+  onto cells (about 900), square refused about 1,500 times, every rotating shape seen
+  allowed, refused at an edge and refused by a cell, all 200 cells compared after every
+  rotation. Caught mutations: `CAN_ROTATE` hard-wired to `'1'`, counter-clockwise
+  formula, square allowed to rotate.
+- Compile: 5,599 LEs (+950 for the rotation checks), worst setup slack 5.345 ns (Datapath
+  collision logic -> Controller `NEW_PIECE_TYPE`).
+
+## Step 10 results (`step-10-lfsr`, task 16)
+
+- New `Random_Shape` entity replaces the old counter (which only produced 0..5, so
+  `DOG_R` never appeared, D1). A 16-bit Fibonacci LFSR, x^16 + x^14 + x^13 + x^11 + 1,
+  seed `X"ACE1"` (a generic, asserted non-zero), runs freely on the 50 MHz clock. The
+  Controller samples it when it issues `NEW_PIECE` (unchanged `NEW_PIECE_TYPE <=
+  random_piece`).
+- Mapping to 0..6 without a divider: bits 10, 5 and 0 form a value 0..7; a 7 is
+  rejected (the previous value is kept and the next cycle draws again). The window bits
+  are 5 apart and the LFSR shifts one bit per cycle, so consecutive draws share no bit.
+  Remaining bias: over a full period window value 0 occurs 8,191 times against 8,192 for
+  the others (the all-zero state is excluded), 1 in 8,192.
+- Known limitation: the first piece after reset is always the same, because the LFSR
+  starts from a fixed seed and the first spawn happens at a fixed time after reset (see
+  Step 11). Later pieces depend on when the player's moves lock pieces.
+- `sim/tb_Random_Shape`: never all-zero, first return to the seed after exactly 65,535
+  cycles (maximal length), and over two periods each of the 7 values holds 18,723 to
+  18,728 cycles (1/7 each). Removing one tap is caught (period 1,533).
+- `sim/tb_Tetris_Controller`: 700 locks spawn all 7 shapes (82 to 118 each, 100
+  expected) with the matching block layout.
+- Compile: 5,633 LEs, worst setup slack 5.387 ns.
+
+## Open questions (waiting for answers)
+
+None at the moment.
