@@ -20,8 +20,10 @@ greybox_tmp/
 *.dpf
 # GHDL / simulation output
 sim/work/
+sim/work_screens/
 *.cf
 *.o
 *.ghw
 *.vcd
 *.ppm
+sim/out/
