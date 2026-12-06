@@ -29,25 +29,30 @@ entity Tetris_Controller is
 		REMOVE_ROW  	: out std_logic;
 		ROW_INDEX       : out integer range 0 to (BOARD_ROWS-1);
 		NEW_PIECE       : out std_logic;
-		NEW_PIECE_TYPE  : out piece_type;
-		-- Connections with View
-		REDRAW          : out std_logic
+		NEW_PIECE_TYPE  : out piece_type
 	);
 
 end entity;
 
 
 architecture RTL of Tetris_Controller is
-	constant STANDARD_FALL_SPEED  : integer := 50;
-	constant FAST_FALL_SPEED      : integer := 10;
-	constant MOVEMENT_SPEED       : integer := 20;
+	-- All speeds in TIME_10MS ticks
+	constant STANDARD_FALL_SPEED  : integer := 50;   -- 500 ms per row
+	constant FAST_FALL_SPEED      : integer := 10;   -- 100 ms per row while BUTTON_DOWN
+	constant MOVEMENT_SPEED       : integer := 10;   -- 100 ms between moves/rotations
 
-	signal   fall_speed           : integer range 1 to 100;
-	signal   time_to_next_fall    : integer range 0 to (fall_speed'high-1);
+	subtype  fall_speed_type      is integer range 1 to 100;
+	subtype  rnd_count_type       is integer range 0 to 6;
+
+	signal   normal_fall_speed    : fall_speed_type;  -- signal so that levels can change it later
+	signal   fall_speed           : fall_speed_type;
+	signal   time_to_next_fall    : integer range 0 to (fall_speed_type'high-1);
 	signal   move_piece_down      : std_logic;
 
 	signal   time_to_next_move    : integer range 0 to MOVEMENT_SPEED-1;
-	signal   move_time            : std_logic;	
+	signal   move_tick            : std_logic;
+	signal   move_tick_d          : std_logic;
+	signal   move_time            : std_logic;
 
 	type     row_check_state_type is (IDLE, CHECKING_ROW, WAIT_ROW_REMOVAL);
 	signal   row_check_req        : std_logic;
@@ -56,16 +61,19 @@ architecture RTL of Tetris_Controller is
 	signal   row_check_state      : row_check_state_type;
 	
 	signal   random_piece         : piece_type;
-	signal   rnd_count_r          : integer range 0 to 6;
+	signal   rnd_count_r          : rnd_count_type;
 begin
 
 	CLEAR <= '0';
 	ROW_INDEX <= row_check_counter;
 	
-	fall_speed <=  FAST_FALL_SPEED when (BUTTON_DOWN = '1')
-	               else STANDARD_FALL_SPEED;
+	normal_fall_speed <= STANDARD_FALL_SPEED;
+	fall_speed        <= FAST_FALL_SPEED when (BUTTON_DOWN = '1')
+	                     else normal_fall_speed;
 				   
 				   
+	-- move_piece_down: one-cycle pulse every fall_speed ticks, one cycle
+	-- after the TIME_10MS tick.
 	TimedFall : process(CLOCK, RESET_N)
 	begin
 		if (RESET_N = '0') then
@@ -78,6 +86,10 @@ begin
 				if (time_to_next_fall = 0) then
 					time_to_next_fall <= fall_speed - 1;
 					move_piece_down   <= '1';
+				elsif (time_to_next_fall >= fall_speed) then
+					-- fall_speed just became shorter (BUTTON_DOWN pressed):
+					-- do not wait for the rest of the slow countdown
+					time_to_next_fall <= fall_speed - 1;
 				else
 					time_to_next_fall <= time_to_next_fall - 1;
 				end if;
@@ -86,18 +98,29 @@ begin
 	end process;
 			
 			
+	-- move_time: one-cycle pulse every MOVEMENT_SPEED ticks, THREE cycles
+	-- after the TIME_10MS tick (two cycles after move_piece_down).
+	-- Both timers count the same ticks from reset and 50 and 10 are
+	-- multiples of 10, so without the delay every fall would coincide with a
+	-- move and the move would be lost (always, while BUTTON_DOWN is held).
+	-- Two cycles also let the Datapath apply a MOVE_DOWN / MERGE / NEW_PIECE
+	-- before the CAN_* flags are used for the move decision.
 	TimedMove : process(CLOCK, RESET_N)
 	begin
 		if (RESET_N = '0') then
 			time_to_next_move  <= 0;
+			move_tick          <= '0';
+			move_tick_d        <= '0';
 			move_time          <= '0';
 		elsif rising_edge(CLOCK) then
-			move_time <= '0';
+			move_tick   <= '0';
+			move_tick_d <= move_tick;
+			move_time   <= move_tick_d;
 			
 			if (TIME_10MS = '1') then
 				if (time_to_next_move = 0) then
 					time_to_next_move  <= MOVEMENT_SPEED - 1;
-					move_time          <= '1';
+					move_tick          <= '1';
 				else
 					time_to_next_move  <= time_to_next_move - 1;
 				end if;
@@ -115,7 +138,6 @@ begin
 			MOVE_LEFT       <= '0';
 			MOVE_RIGHT      <= '0';
 			ROTATE          <= '0';		
-			REDRAW          <= '0';
 			row_check_req   <= '0';				
 		elsif rising_edge(CLOCK) then
 			MERGE           <= '0';
@@ -124,13 +146,11 @@ begin
 			MOVE_LEFT       <= '0';
 			MOVE_RIGHT      <= '0';
 			ROTATE          <= '0';		
-			REDRAW          <= '0';
 			row_check_req   <= '0';	
 		
 			if (move_piece_down = '1') then
 				if (CAN_MOVE_DOWN = '1') then
 					MOVE_DOWN       <= '1';
-					REDRAW          <= '1';
 				else 
 					MERGE           <= '1';
 					NEW_PIECE       <= '1';
@@ -140,18 +160,11 @@ begin
 			elsif (move_time = '1') then
 				if (BUTTON_ROTATE = '1' and CAN_ROTATE = '1') then
 					ROTATE    <= '1';
-					REDRAW    <= '1';
 				elsif (BUTTON_LEFT = '1' and CAN_MOVE_LEFT = '1') then
 					MOVE_LEFT <= '1';
-					REDRAW    <= '1';
 				elsif (BUTTON_RIGHT = '1' and CAN_MOVE_RIGHT = '1') then
 					MOVE_RIGHT <= '1';
-					REDRAW     <= '1';
 				end if;				
-			end if;
-			
-			if (row_check_ack = '1') then
-				REDRAW <= '1';
 			end if;
 		end if;
 	end process;
@@ -201,7 +214,7 @@ begin
 			rnd_count_r <= 0;
 		elsif (rising_edge(CLOCK)) then
 			if(TIME_10MS = '1' or BUTTON_RIGHT = '1' or BUTTON_LEFT = '1' or BUTTON_ROTATE = '1') then
-				if(rnd_count_r /= rnd_count_r'high-1) then
+				if(rnd_count_r /= rnd_count_type'high-1) then
 					rnd_count_r <= rnd_count_r + 1;
 				else
 					rnd_count_r <= 0;

@@ -1,0 +1,111 @@
+# Tetris_DE2_70: Quartus II settings for the Terasic DE2-70 board.
+#
+# Pin locations are taken from the Terasic "Altera DE2-70 Board" user manual,
+# version 1.01: Table 5.1 (toggle switches), Table 5.2 (push buttons),
+# Table 5.5 (clock inputs) and Table 5.11 (ADV7123 VGA DAC).
+
+# ---- Device and project ----------------------------------------------------
+set_global_assignment -name FAMILY "Cyclone II"
+set_global_assignment -name DEVICE EP2C70F896C6
+set_global_assignment -name TOP_LEVEL_ENTITY Tetris_DE2_70
+set_global_assignment -name ORIGINAL_QUARTUS_VERSION "13.0 SP1"
+set_global_assignment -name LAST_QUARTUS_VERSION "13.0 SP1"
+set_global_assignment -name MIN_CORE_JUNCTION_TEMP 0
+set_global_assignment -name MAX_CORE_JUNCTION_TEMP 85
+set_global_assignment -name STRATIX_DEVICE_IO_STANDARD "3.3-V LVTTL"
+set_global_assignment -name RESERVE_ALL_UNUSED_PINS "AS INPUT TRI-STATED"
+set_global_assignment -name RESERVE_ALL_UNUSED_PINS_NO_OUTPUT_GND "AS INPUT TRI-STATED"
+set_global_assignment -name CYCLONEII_OPTIMIZATION_TECHNIQUE SPEED
+set_global_assignment -name SYNTH_TIMING_DRIVEN_SYNTHESIS ON
+set_global_assignment -name TIMEQUEST_MULTICORNER_ANALYSIS ON
+set_global_assignment -name VHDL_INPUT_VERSION VHDL_1993
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
+set_global_assignment -name ENABLE_SIGNALTAP OFF
+# SW[7] (PIN_AD25) shares the nCEO configuration pin: release it after configuration.
+set_global_assignment -name CYCLONEII_RESERVE_NCEO_AFTER_CONFIGURATION "USE AS REGULAR IO"
+
+# ---- Source files (order: packages first) ----------------------------------
+set_global_assignment -name VHDL_FILE vga_package.vhd
+set_global_assignment -name VHDL_FILE tetris_package.vhd
+set_global_assignment -name VHDL_FILE Synchroniser.vhd
+set_global_assignment -name VHDL_FILE VGA_Timing.vhd
+set_global_assignment -name VHDL_FILE Tetris_Datapath.vhd
+set_global_assignment -name VHDL_FILE Tetris_Controller.vhd
+set_global_assignment -name VHDL_FILE Tetris_View.vhd
+set_global_assignment -name VHDL_FILE Tetris_DE2_70.vhd
+set_global_assignment -name SDC_FILE Tetris_DE2_70.sdc
+
+# ---- Clock (Table 5.5) ------------------------------------------------------
+set_location_assignment PIN_AD15 -to CLOCK_50
+
+# ---- Push buttons, active low, debounced on the board (Table 5.2) ----------
+set_location_assignment PIN_T29 -to KEY[0]
+set_location_assignment PIN_T28 -to KEY[1]
+set_location_assignment PIN_U30 -to KEY[2]
+set_location_assignment PIN_U29 -to KEY[3]
+
+# ---- Toggle switches, up = 1, not debounced (Table 5.1) ---------------------
+set_location_assignment PIN_AA23 -to SW[0]
+set_location_assignment PIN_AB26 -to SW[1]
+set_location_assignment PIN_AB25 -to SW[2]
+set_location_assignment PIN_AC27 -to SW[3]
+set_location_assignment PIN_AC26 -to SW[4]
+set_location_assignment PIN_AC24 -to SW[5]
+set_location_assignment PIN_AC23 -to SW[6]
+set_location_assignment PIN_AD25 -to SW[7]
+set_location_assignment PIN_AD24 -to SW[8]
+set_location_assignment PIN_AE27 -to SW[9]
+set_location_assignment PIN_W5 -to SW[10]
+set_location_assignment PIN_V10 -to SW[11]
+set_location_assignment PIN_U9 -to SW[12]
+set_location_assignment PIN_T9 -to SW[13]
+set_location_assignment PIN_L5 -to SW[14]
+set_location_assignment PIN_L4 -to SW[15]
+set_location_assignment PIN_L7 -to SW[16]
+set_location_assignment PIN_L8 -to SW[17]
+
+# ---- VGA, ADV7123 triple 10-bit DAC (Table 5.11) ---------------------------
+set_location_assignment PIN_D23 -to VGA_R[0]
+set_location_assignment PIN_E23 -to VGA_R[1]
+set_location_assignment PIN_E22 -to VGA_R[2]
+set_location_assignment PIN_D22 -to VGA_R[3]
+set_location_assignment PIN_H21 -to VGA_R[4]
+set_location_assignment PIN_G21 -to VGA_R[5]
+set_location_assignment PIN_H20 -to VGA_R[6]
+set_location_assignment PIN_F20 -to VGA_R[7]
+set_location_assignment PIN_E20 -to VGA_R[8]
+set_location_assignment PIN_G20 -to VGA_R[9]
+set_location_assignment PIN_A10 -to VGA_G[0]
+set_location_assignment PIN_B11 -to VGA_G[1]
+set_location_assignment PIN_A11 -to VGA_G[2]
+set_location_assignment PIN_C12 -to VGA_G[3]
+set_location_assignment PIN_B12 -to VGA_G[4]
+set_location_assignment PIN_A12 -to VGA_G[5]
+set_location_assignment PIN_C13 -to VGA_G[6]
+set_location_assignment PIN_B13 -to VGA_G[7]
+set_location_assignment PIN_B14 -to VGA_G[8]
+set_location_assignment PIN_A14 -to VGA_G[9]
+set_location_assignment PIN_B16 -to VGA_B[0]
+set_location_assignment PIN_C16 -to VGA_B[1]
+set_location_assignment PIN_A17 -to VGA_B[2]
+set_location_assignment PIN_B17 -to VGA_B[3]
+set_location_assignment PIN_C18 -to VGA_B[4]
+set_location_assignment PIN_B18 -to VGA_B[5]
+set_location_assignment PIN_B19 -to VGA_B[6]
+set_location_assignment PIN_A19 -to VGA_B[7]
+set_location_assignment PIN_C19 -to VGA_B[8]
+set_location_assignment PIN_D19 -to VGA_B[9]
+set_location_assignment PIN_D24 -to VGA_CLK
+set_location_assignment PIN_C15 -to VGA_BLANK_N
+set_location_assignment PIN_B15 -to VGA_SYNC_N
+set_location_assignment PIN_J19 -to VGA_HS
+set_location_assignment PIN_H19 -to VGA_VS
+
+# Put the DAC clock and data registers in the I/O cells for minimum skew.
+set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to VGA_CLK
+set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to VGA_R[*]
+set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to VGA_G[*]
+set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to VGA_B[*]
+set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to VGA_BLANK_N
+set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to VGA_HS
+set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to VGA_VS
