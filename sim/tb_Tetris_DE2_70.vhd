@@ -22,7 +22,8 @@ use std.env.all;
 --      the first and last visible pixels, yellow second colour bar.
 --   6. After two frames SW16 goes down (during vertical blanking): the next
 --      frame is the game screen (red outline at x = 8 from y = 8 to 408,
---      black at x = 0 and x = 300).
+--      red preview outline at x = 240 from y = 32 to 112, black at x = 0
+--      and x = 400).
 
 entity tb_Tetris_DE2_70 is
 end entity;
@@ -269,7 +270,12 @@ begin
 						Fail("game screen: outline pixel (8," & integer'image(y) & ") is not red at the DAC output");
 					end if;
 					g_seen := g_seen + 1;
-				elsif x = 0 or x = 300 then
+				elsif x = 240 and y >= 32 and y <= 112 then
+					if dac_out(30 downto 1) /= RED then
+						Fail("game screen: preview outline pixel (240," & integer'image(y) & ") is not red at the DAC output");
+					end if;
+					g_seen := g_seen + 1;
+				elsif x = 0 or x = 400 then
 					if dac_out(30 downto 1) /= BLACK then
 						Fail("game screen: pixel (" & integer'image(x) & "," & integer'image(y) & ") is not black");
 					end if;

@@ -37,6 +37,11 @@ package tb_tetris_model is
 	function Rotation_allowed(b : model_board_type; p : piece_type) return boolean;
 	function To_piece(shape : shape_type; w : wide_blocks_type) return piece_type;
 
+	-- Score (Step 14): value of the 6 BCD digits, and the points one lock
+	-- earns for the rows it removes (one lock completes 4 rows at most).
+	function Score_value(s : score_type) return natural;
+	function Lock_points(rows : natural) return natural;
+
 end package;
 
 
@@ -165,6 +170,26 @@ package body tb_tetris_model is
 			p.blocks(i) := (col => w(i).col, row => w(i).row);
 		end loop;
 		return p;
+	end function;
+
+	function Score_value(s : score_type) return natural is
+		variable v : natural := 0;
+	begin
+		for i in SCORE_DIGITS-1 downto 0 loop
+			v := v * 10 + s(i);
+		end loop;
+		return v;
+	end function;
+
+	function Lock_points(rows : natural) return natural is
+	begin
+		case rows is
+			when 0      => return 0;
+			when 1      => return 100;
+			when 2      => return 300;
+			when 3      => return 500;
+			when others => return 800;
+		end case;
 	end function;
 
 end package body;

@@ -2,6 +2,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use std.env.all;
 use work.tetris_package.all;
+use work.tb_tetris_model.all;
 
 -- Self-checking testbench for Tetris_Controller alone.
 --
@@ -14,6 +15,9 @@ use work.tetris_package.all;
 -- (the Datapath needs one cycle to update the CAN_* flags).
 --
 -- Step 10: 700 locks spawn all 7 shapes with their matching block layouts.
+-- Step 14: every spawned piece is the one NEXT_PIECE_TYPE showed just
+--         before the spawn, and the preview changes at each spawn; the score
+--         stays 0 (no row is ever complete here).
 -- Step 5: fall period (50 ticks, 10 with BUTTON_DOWN, and a quick switch to
 --         the fast speed), move period (10 ticks) also while BUTTON_DOWN is
 --         held, CAN_* gating, rotate > left > right priority, lock sequence.
@@ -57,9 +61,12 @@ architecture Sim of tb_Tetris_Controller is
 	signal new_piece       : std_logic;
 	signal new_piece_type  : piece_type;
 	signal game_over       : std_logic;
+	signal next_piece_type : piece_type;
+	signal score           : score_type;
 	signal running         : boolean := true;
 	signal cycle           : natural := 0;
 	signal game_over_ok    : boolean := false;   -- set by the spawn-overlap test
+	signal next_before     : piece_type;         -- NEXT_PIECE_TYPE one cycle earlier
 begin
 
 	clock <= not clock after CLK_PERIOD/2 when running;
@@ -91,8 +98,15 @@ begin
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
 			REMOVE_ROW => remove_row, ROW_INDEX => row_index,
 			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type,
-			GAME_OVER => game_over
+			GAME_OVER => game_over, NEXT_PIECE_TYPE => next_piece_type, SCORE => score
 		);
+
+	next_delay : process(clock)
+	begin
+		if rising_edge(clock) then
+			next_before <= next_piece_type;
+		end if;
+	end process;
 
 	monitor : process(clock)
 		variable cmds     : natural;
@@ -370,6 +384,18 @@ begin
 			shape_count(new_piece_type.shape) := shape_count(new_piece_type.shape) + 1;
 			if new_piece_type /= Piece_of(new_piece_type.shape) then
 				Fail("NEW_PIECE_TYPE blocks do not match " & shape_type'image(new_piece_type.shape));
+			end if;
+			-- Step 14: the spawned piece is the previewed one; the preview
+			-- now shows a freshly drawn piece of a valid layout.
+			if new_piece_type /= next_before then
+				Fail("spawned " & shape_type'image(new_piece_type.shape) & " but the preview showed "
+					& shape_type'image(next_before.shape));
+			end if;
+			if next_piece_type /= Piece_of(next_piece_type.shape) then
+				Fail("NEXT_PIECE_TYPE blocks do not match " & shape_type'image(next_piece_type.shape));
+			end if;
+			if Score_value(score) /= 0 then
+				Fail("score " & integer'image(Score_value(score)) & " with no row removed");
 			end if;
 			-- The spawn check waits for the row check (about 20 cycles), then
 			-- for a tick: keep the piece free for 8 ticks (falls every 10).

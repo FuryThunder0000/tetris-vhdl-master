@@ -62,6 +62,10 @@ simulated screens) is `docs/Tetris_DE2_70_block_diagram.pdf` (same script, `.pdf
 | `NEW_PIECE_OFFSET` | `BOARD_COLUMNS/2 - 2` = 3 columns added at spawn | constant |
 | `Lookup_color(shape)` | T yellow, SQUARE magenta, STICK orange, L_L/L_R cyan, DOG_L/DOG_R green | - |
 | `Spawn_position(piece)` | the piece with every column + `NEW_PIECE_OFFSET` (columns 3..5, rows 0..1, stick rows 0..3) | - |
+| `SCORE_DIGITS`, `bcd_digit_type`, `score_type` | 6; `integer range 0 to 9`; array `(0 to 5)` of digits, digit 0 = units | 24 |
+| `SCORE_ZERO`, `LOCK_HUNDREDS` | all digits 0; hundreds added per lock for 0..4 rows: `(0, 1, 3, 5, 8)` | constants |
+| `char_code_type`, `CHAR_N` .. `CHAR_SPACE` | `integer range 0 to 18`: 0..9 digits, then N E X T S C O R and space | 5 |
+| `FONT` | 5 x 7 glyph per character code; bit 4 of a row is the leftmost pixel | constant |
 
 ## 3. Clock, reset and timing
 
@@ -136,6 +140,8 @@ Video pipeline, in pixels after `VGA_Timing` presents a pixel on `PIXEL_X` / `PI
 | `ROW_INDEX` | out | `integer range 0 to 19` | 5 | Datapath (row being checked) |
 | `NEW_PIECE_TYPE` | out | `piece_type` | 43 | Datapath, registered, valid with `NEW_PIECE` |
 | `GAME_OVER` | out | `std_logic` | 1 | View, `'1'` in `ST_GAME_OVER` |
+| `NEXT_PIECE_TYPE` | out | `piece_type` | 43 | View, registered: the piece the next `NEW_PIECE` will spawn |
+| `SCORE` | out | `score_type` | 24 | View, registered, 6 BCD digits |
 
 Timing, counted in clocks from the edge where `TIME_10MS = '1'` (call it E0):
 
@@ -145,9 +151,10 @@ Timing, counted in clocks from the edge where `TIME_10MS = '1'` (call it E0):
 | `TimedMove` | `move_time` pulse (seen at E3) every `MOVEMENT_SPEED = 10` ticks (100 ms). The 2-cycle delay after the fall pulse keeps the two from coinciding and lets the Datapath apply a fall or lock first |
 | `Controller_RTL` (game FSM) | `ST_PLAYING`: on `move_piece_down`, `MOVE_DOWN` if `CAN_MOVE_DOWN`, else lock: `MERGE` + `NEW_PIECE` (with the next random piece) + row check request + spawn check. On `move_time`, priority rotate > left > right, each only if its `CAN_*` flag is `'1'`. Left and right act on every `move_time` while held. Rotate acts once per press: a rising edge of `BUTTON_ROTATE` sets `rotate_pending`; the next `move_time` rotates if `CAN_ROTATE = '1'` and clears it either way (a refused rotation is dropped). A pending press is also dropped when the piece locks and during game over. The new piece does not move or fall until its spawn check, done on the first tick at which the row check is idle: `CAN_MOVE_DOWN = '0'` or `PIECE_OVERLAPS = '1'` -> `ST_GAME_OVER`. `PIECE_OVERLAPS` is read nowhere else, so a fall, move or rotation never ends the game. `ST_GAME_OVER`: nothing moves; a rising edge of "any button" issues `CLEAR` -> `ST_RESTART`. `ST_RESTART` (1 cycle): `NEW_PIECE`, spawn check, -> `ST_PLAYING` |
 | `Row_check` | FSM `IDLE / CHECKING_ROW / WAIT_ROW_REMOVAL`. Starts at row 19 after each lock. Complete row: `REMOVE_ROW`, one wait cycle, check the **same** row again. Otherwise move up one row; after row 0, back to `IDLE`. Duration: 20 cycles + 2 per removed row |
-| `random_generator` (`Random_Shape`) | free-running LFSR; `random_piece` is sampled when `NEW_PIECE` is issued |
+| `random_generator` (`Random_Shape`) | free-running LFSR; `random_piece` is sampled into `next_piece` when `NEW_PIECE` is issued, and the piece that spawns is the previous `next_piece` (one piece of look-ahead for the preview) |
+| `Score_counter` | `Row_check` counts its `REMOVE_ROW` pulses (at most 4) and pulses `check_done` when it returns to `IDLE`. For 1/2/3/4 rows, 1/3/5/8 is added to the hundreds digit with BCD carry (100/300/500/800 points); stops at 999900. Back to 0 in `ST_RESTART` and on reset |
 
-Reset state: `ST_PLAYING`, all pulses `'0'`, `NEW_PIECE_TYPE = PIECE_T`, row check
+Reset state: `ST_PLAYING`, all pulses `'0'`, `NEW_PIECE_TYPE = PIECE_T`, `NEXT_PIECE_TYPE = PIECE_T`, score 0, row check
 `IDLE` at row 19, no spawn check pending (the reset piece starts falling at once).
 
 ### 4.3 `Tetris_Datapath` (`Tetris_Datapath.vhd`)
@@ -189,6 +196,8 @@ All `CAN_*` flags and `ROW_IS_COMPLETE` are valid one cycle after a command is a
 | `QUERY_CELL` | out | `block_pos_type` | 9 | Datapath (from registers) |
 | `CELL_CONTENT` | in | `board_cell_type` | 8 | Datapath |
 | `GAME_OVER` | in | `std_logic` | 1 | Controller |
+| `NEXT_PIECE` | in | `piece_type` | 43 | Controller (`NEXT_PIECE_TYPE`) |
+| `SCORE` | in | `score_type` | 24 | Controller |
 | `COLOR` | out | `color_type` | 12 | top, registered, one pixel after `PIXEL_X` / `PIXEL_Y` |
 
 Pixel by pixel, no framebuffer and no redraw request: each frame shows the current
@@ -202,6 +211,19 @@ Geometry: `LEFT_MARGIN = 8`, `TOP_MARGIN = 8`, `BLOCK_SIZE = 20`, `BLOCK_SPACING
 - 1-pixel outline from (8, 8) to (208, 408) inclusive: red, white while `GAME_OVER = '1'`.
 - Cell (c, r), when filled: `Lookup_color(shape)` from (8 + 20c + 1, 8 + 20r + 1) to
   (8 + 20c + 19, 8 + 20r + 19) inclusive (19 x 19 blocks, 1-pixel gaps).
+
+Side panel (Step 14), left edge `PANEL_LEFT = 240`, followed by its own counters
+(preview cell and sub-pixel, text character 0..5 and sub-pixel 0..11, text line and
+line sub-pixel 0..15), loaded the same way:
+
+- "NEXT" at (240, 8), white.
+- Next-piece box: 4 x 4 cells of 20 px, outline from (240, 32) to (320, 112) in the
+  board outline colour (red, white during game over). The piece is drawn with the
+  board's 19 x 19 blocks in `Lookup_color(shape)`, shifted inside the box: stick one
+  column right, square one column right and one row down, the others one row down.
+- "SCORE" at (240, 136), white; the 6 digits at (240, 160), yellow, most significant
+  first, leading zeros shown.
+- Text: `FONT` glyphs drawn at 2x (10 x 14 px), one character every 12 px.
 
 ### 4.5 `VGA_Timing` (`VGA_Timing.vhd`)
 

@@ -31,8 +31,10 @@ entity Tetris_Controller is
 		ROW_INDEX       : out integer range 0 to (BOARD_ROWS-1);
 		NEW_PIECE       : out std_logic;
 		NEW_PIECE_TYPE  : out piece_type;
-		-- Connection with the View
-		GAME_OVER       : out std_logic
+		-- Connections with the View
+		GAME_OVER       : out std_logic;
+		NEXT_PIECE_TYPE : out piece_type;   -- the piece the next NEW_PIECE will spawn
+		SCORE           : out score_type    -- 6 BCD digits, digit 0 = units
 	);
 
 end entity;
@@ -72,7 +74,17 @@ architecture RTL of Tetris_Controller is
 	signal   any_button_prev      : std_logic;
 	signal   rotate_prev          : std_logic;   -- BUTTON_ROTATE one cycle ago
 	signal   rotate_pending       : std_logic;   -- a rotate press waiting for move_time
+
+	-- Step 14: next piece and score
+	signal   next_piece           : piece_type;  -- drawn one spawn in advance
+	signal   rows_this_check      : integer range 0 to 4;   -- REMOVE_ROW pulses in this row check
+	signal   check_done           : std_logic;   -- one-cycle pulse: the row check just ended
+	signal   check_rows           : integer range 0 to 4;   -- rows removed by that check
+	signal   score_r              : score_type;
 begin
+
+	NEXT_PIECE_TYPE <= next_piece;
+	SCORE           <= score_r;
 
 	ROW_INDEX <= row_check_counter;
 	GAME_OVER <= '1' when (game_state = ST_GAME_OVER) else '0';
@@ -174,6 +186,7 @@ begin
 			ROTATE          <= '0';
 			row_check_req   <= '0';
 			NEW_PIECE_TYPE  <= PIECE_T;
+			next_piece      <= PIECE_T;   -- first preview; the LFSR takes over at the first lock
 			game_state      <= ST_PLAYING;
 			spawn_check     <= '0';
 			any_button_prev <= '1';
@@ -221,7 +234,8 @@ begin
 						else
 							MERGE           <= '1';
 							NEW_PIECE       <= '1';
-							NEW_PIECE_TYPE  <= random_piece;
+							NEW_PIECE_TYPE  <= next_piece;
+							next_piece      <= random_piece;
 							row_check_req   <= '1';
 							spawn_check     <= '1';
 							rotate_pending  <= '0';   -- the press was for the locked piece
@@ -248,7 +262,8 @@ begin
 
 				when ST_RESTART =>
 					NEW_PIECE      <= '1';
-					NEW_PIECE_TYPE <= random_piece;
+					NEW_PIECE_TYPE <= next_piece;
+					next_piece     <= random_piece;
 					spawn_check    <= '1';
 					game_state     <= ST_PLAYING;
 
@@ -261,6 +276,8 @@ begin
 	-- On a complete row: pulse REMOVE_ROW (the rows above move down one)
 	-- and check the SAME row again, since the row that moved into it may be
 	-- complete too. Move up only when the current row is not complete.
+	-- Step 14: it also counts the rows it removes and pulses check_done with
+	-- that count (check_rows) when it returns to IDLE.
 	Row_check : process(CLOCK, RESET_N)
 	begin
 	
@@ -268,9 +285,13 @@ begin
 			REMOVE_ROW            <= '0';
 			row_check_state       <= IDLE;
 			row_check_counter     <= BOARD_ROWS - 1;
+			rows_this_check       <= 0;
+			check_done            <= '0';
+			check_rows            <= 0;
 			
 		elsif rising_edge(CLOCK) then
 			REMOVE_ROW        <= '0';
+			check_done        <= '0';
 			
 			case (row_check_state) is
 			
@@ -278,16 +299,22 @@ begin
 					if (row_check_req = '1') then
 						row_check_state   <= CHECKING_ROW;
 						row_check_counter <= BOARD_ROWS - 1;
+						rows_this_check   <= 0;
 					end if;
 					
 				when CHECKING_ROW =>
 					if (ROW_IS_COMPLETE = '1') then
 						REMOVE_ROW        <= '1';
 						row_check_state   <= WAIT_ROW_REMOVAL;
+						if (rows_this_check /= 4) then   -- one lock completes 4 rows at most
+							rows_this_check <= rows_this_check + 1;
+						end if;
 					elsif (row_check_counter /= 0) then
 						row_check_counter <= row_check_counter - 1;
 					else
 						row_check_state   <= IDLE;
+						check_done        <= '1';
+						check_rows        <= rows_this_check;
 					end if;
 				
 				when WAIT_ROW_REMOVAL =>
@@ -297,8 +324,46 @@ begin
 		end if;
 	end process;
 	
+	-- Score (Step 14): when a row check ends, add 100, 300, 500 or 800 points
+	-- for 1, 2, 3 or 4 rows (LOCK_HUNDREDS added to the hundreds digit, BCD
+	-- carry upwards). Stops at 999900. Back to 0 on restart (ST_RESTART, the
+	-- cycle after CLEAR) and on reset.
+	Score_counter : process(CLOCK, RESET_N)
+		variable digits : score_type;
+		variable carry  : integer range 0 to 9;
+		variable sum    : integer range 0 to 18;
+	begin
+		if (RESET_N = '0') then
+			score_r <= SCORE_ZERO;
+		elsif rising_edge(CLOCK) then
+			if (game_state = ST_RESTART) then
+				score_r <= SCORE_ZERO;
+			elsif (check_done = '1' and check_rows /= 0) then
+				digits := score_r;
+				carry  := LOCK_HUNDREDS(check_rows);
+				for i in 2 to SCORE_DIGITS-1 loop
+					sum := digits(i) + carry;
+					if (sum > 9) then
+						digits(i) := sum - 10;
+						carry     := 1;
+					else
+						digits(i) := sum;
+						carry     := 0;
+					end if;
+				end loop;
+				if (carry = 0) then
+					score_r <= digits;
+				else
+					score_r <= (0 => 0, 1 => 0, others => 9);   -- saturate at 999900
+				end if;
+			end if;
+		end if;
+	end process;
+
+
 	-- Random piece: free-running LFSR, sampled when NEW_PIECE is issued
-	-- (NEW_PIECE_TYPE <= random_piece in Controller_RTL).
+	-- into next_piece (shown by the View); the piece that spawns is the
+	-- previous next_piece (NEW_PIECE_TYPE <= next_piece in Controller_RTL).
 	random_generator : entity work.Random_Shape
 		port map (
 			CLOCK   => CLOCK,

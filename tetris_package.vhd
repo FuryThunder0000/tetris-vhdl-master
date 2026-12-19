@@ -128,6 +128,55 @@ package tetris_package is
 	-- Columns added to a piece's definition when it spawns (columns 3..5).
 	constant NEW_PIECE_OFFSET : integer := BOARD_COLUMNS/2 - 2;
 
+	-- Score (Step 14): six decimal digits, digit 0 = units. Points per lock
+	-- for 1, 2, 3, 4 rows: 100, 300, 500, 800, so digits 0 and 1 stay 0.
+	constant SCORE_DIGITS     : positive := 6;
+	subtype  bcd_digit_type   is integer range 0 to 9;
+	type     score_type       is array(0 to SCORE_DIGITS-1) of bcd_digit_type;
+	constant SCORE_ZERO       : score_type := (others => 0);
+	type     lock_points_type is array(0 to 4) of bcd_digit_type;
+	constant LOCK_HUNDREDS    : lock_points_type := (0, 1, 3, 5, 8);   -- index = rows removed
+
+	-- 5 x 7 font for the screen text (Step 14). Bit 4 of a row is the
+	-- leftmost pixel. Codes 0..9 are the digits.
+	subtype  char_code_type   is integer range 0 to 18;
+	constant CHAR_N           : char_code_type := 10;
+	constant CHAR_E           : char_code_type := 11;
+	constant CHAR_X           : char_code_type := 12;
+	constant CHAR_T           : char_code_type := 13;
+	constant CHAR_S           : char_code_type := 14;
+	constant CHAR_C           : char_code_type := 15;
+	constant CHAR_O           : char_code_type := 16;
+	constant CHAR_R           : char_code_type := 17;
+	constant CHAR_SPACE       : char_code_type := 18;
+	constant FONT_COLUMNS     : positive := 5;
+	constant FONT_ROWS        : positive := 7;
+	subtype  font_row_type    is std_logic_vector(FONT_COLUMNS-1 downto 0);
+	type     glyph_type       is array(0 to FONT_ROWS-1) of font_row_type;
+	type     font_type        is array(char_code_type) of glyph_type;
+	constant FONT : font_type :=
+	(
+		("01110", "10001", "10011", "10101", "11001", "10001", "01110"),   -- 0
+		("00100", "01100", "00100", "00100", "00100", "00100", "01110"),   -- 1
+		("01110", "10001", "00001", "00010", "00100", "01000", "11111"),   -- 2
+		("11111", "00010", "00100", "00010", "00001", "10001", "01110"),   -- 3
+		("00010", "00110", "01010", "10010", "11111", "00010", "00010"),   -- 4
+		("11111", "10000", "11110", "00001", "00001", "10001", "01110"),   -- 5
+		("00110", "01000", "10000", "11110", "10001", "10001", "01110"),   -- 6
+		("11111", "00001", "00010", "00100", "01000", "01000", "01000"),   -- 7
+		("01110", "10001", "10001", "01110", "10001", "10001", "01110"),   -- 8
+		("01110", "10001", "10001", "01111", "00001", "00010", "01100"),   -- 9
+		("10001", "11001", "10101", "10011", "10001", "10001", "10001"),   -- N
+		("11111", "10000", "10000", "11110", "10000", "10000", "11111"),   -- E
+		("10001", "10001", "01010", "00100", "01010", "10001", "10001"),   -- X
+		("11111", "00100", "00100", "00100", "00100", "00100", "00100"),   -- T
+		("01111", "10000", "10000", "01110", "00001", "00001", "11110"),   -- S
+		("01110", "10001", "10000", "10000", "10000", "10001", "01110"),   -- C
+		("01110", "10001", "10001", "10001", "10001", "10001", "01110"),   -- O
+		("11110", "10001", "10001", "11110", "10100", "10010", "10001"),   -- R
+		("00000", "00000", "00000", "00000", "00000", "00000", "00000")    -- space
+	);
+
 	function Lookup_color(shape : shape_type) return color_type;
 	function Spawn_position(piece : piece_type) return piece_type;
 end package;

@@ -506,6 +506,62 @@ so a normal press gave 1 to 3 rotations depending on when it started.
 - Quartus 13.0 SP1: no error; 5,734 LEs, 1,436 registers; worst setup slack 5.479 ns,
   hold 0.391 ns (slow model); same "power up to High" critical warnings as before.
 
+## Step 14 (updated): next piece and score on the VGA screen
+
+Decision (user, after the board test): Step 13 (gamepad) is on hold and Step 14 comes
+first. The plan for Step 14 changed: the score is drawn on the VGA screen instead of
+the 7-segment displays, the next-piece preview is done at the same time, and the LCD
+messages are dropped. Levels are not part of this step.
+
+Choices (proposed and accepted): points with a bonus (100 / 300 / 500 / 800 for 1 /
+2 / 3 / 4 rows), 6 digits, a 5 x 7 bitmap font at 2x, the labels "NEXT" and "SCORE",
+20 px preview cells.
+
+- `tetris_package`: `score_type` (6 BCD digits), `SCORE_ZERO`, `LOCK_HUNDREDS`, the
+  character codes and the 5 x 7 `FONT` (digits and N E X T S C O R). No new source
+  file, so the `.qsf` file list is unchanged.
+- Controller:
+  - `next_piece` register and new output `NEXT_PIECE_TYPE`. At each spawn (lock or
+    restart) `NEW_PIECE_TYPE <= next_piece` and `next_piece <= random_piece`. The
+    first preview after reset is the T.
+  - `Row_check` counts its `REMOVE_ROW` pulses (at most 4) and pulses `check_done`
+    with the count when it returns to `IDLE`.
+  - `Score_counter`: adds `LOCK_HUNDREDS(rows)` to the hundreds digit with BCD carry;
+    stops at 999900; 0 on reset and in `ST_RESTART`. New output `SCORE`.
+- View: new inputs `NEXT_PIECE` and `SCORE`. Side panel at x = 240: "NEXT" (y = 8), a
+  4 x 4 preview box with outline (240, 32)-(320, 112) in the board outline colour,
+  "SCORE" (y = 136) and the digits (y = 160, yellow). Its own counters follow the beam
+  like the board's (no divider, `/ 2` only for the 2x font), so `COLOR` is still one
+  pixel late and the top-level alignment is unchanged.
+- Top level: the two new signals wired from the Controller to the View.
+- Testbenches:
+  - `tb_Tetris_View`: reference model of the panel written with division and modulo;
+    frame 0 shows an L and 123456, frame 1 a stick and 789000, so every digit is
+    drawn; counts of preview outline (320 px) and next-piece blocks (4 x 19 x 19 px).
+  - `tb_Tetris_Controller`: every spawned piece (700 locks) is the one the preview
+    showed just before.
+  - `tb_Tetris_Controller_rows`: score after each of the 11 cases (5000 in total; the
+    20-row case counts as 4 rows).
+  - `tb_Tetris_Random_Play`: next piece checked at every spawn; score compared with the
+    model at every lock and at every game over (4,648 comparisons, best game 2,600).
+  - `tb_Tetris_Game`: score 0 after the restart.
+  - `tb_Tetris_DE2_70`: preview outline red at x = 240 at the DAC output; the "black"
+    column moved from x = 300 (now in the panel) to x = 400.
+  - `tb_Tetris_Datapath_View` and `tb_Tetris_Screenshots`: wiring only.
+  - Mutation checks: spawning `random_piece` directly (no look-ahead) fails
+    `tb_Tetris_Controller`; adding the row count instead of the points fails
+    `tb_Tetris_Controller_rows`.
+  - Not covered: the 999900 limit (it needs 1,250 four-row locks).
+- Screenshots regenerated (`docs/img/screens/`); the five frames now show the panel.
+- All 12 regression testbenches pass.
+- Quartus 13.0 SP1: no error; 6,043 LEs (9 %), 1,502 registers, no memory blocks; Fmax
+  67.06 MHz, worst setup slack 5.088 ns (the board read in the View, `h_cell` ->
+  CellQuery -> `COLOR`, as before), hold 0.391 ns. "Power up to High" critical
+  warnings: 31 instead of 21, the same kind (the new `next_piece` register and the
+  panel counters reset to non-zero values).
+- Not updated: the block diagram (`docs/img/block_diagram.*`) and the PDFs in `docs/`
+  still show the design before Steps 12b, 12c and 14.
+
 ## Open questions (waiting for answers)
 
 None at the moment.

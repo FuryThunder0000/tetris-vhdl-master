@@ -2,6 +2,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use std.env.all;
 use work.tetris_package.all;
+use work.tb_tetris_model.all;
 
 -- Step 8: row-check FSM of Tetris_Controller.
 --
@@ -17,6 +18,9 @@ use work.tetris_package.all;
 -- still there in their original order packed at the bottom, the number of
 -- REMOVE_ROW pulses equals the number of complete rows, and REMOVE_ROW is
 -- never issued for an incomplete row.
+-- Step 14: after each case SCORE has grown by the points of that lock
+-- (100 / 300 / 500 / 800 for 1 / 2 / 3 / 4 or more rows; a real lock
+-- completes 4 rows at most).
 
 entity tb_Tetris_Controller_rows is
 end entity;
@@ -45,6 +49,8 @@ architecture Sim of tb_Tetris_Controller_rows is
 	signal new_piece       : std_logic;
 	signal new_piece_type  : piece_type;
 	signal game_over       : std_logic;
+	signal next_piece_type : piece_type;
+	signal score           : score_type;
 	signal running         : boolean := true;
 begin
 
@@ -75,7 +81,7 @@ begin
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
 			REMOVE_ROW => remove_row, ROW_INDEX => row_index,
 			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type,
-			GAME_OVER => game_over
+			GAME_OVER => game_over, NEXT_PIECE_TYPE => next_piece_type, SCORE => score
 		);
 
 	stimulus : process
@@ -83,6 +89,7 @@ begin
 		variable complete : row_flags_type;
 		variable errors   : natural := 0;
 		variable cases    : natural := 0;
+		variable expected_score : natural := 0;
 
 		procedure Fail(msg : string) is
 		begin
@@ -167,6 +174,11 @@ begin
 				Fail(name & ": " & integer'image(removals) & " REMOVE_ROW pulses for "
 					& integer'image(n_full) & " complete rows");
 			end if;
+			expected_score := expected_score + Lock_points(n_full);
+			if Score_value(score) /= expected_score then
+				Fail(name & ": score " & integer'image(Score_value(score)) & ", expected "
+					& integer'image(expected_score));
+			end if;
 			cases := cases + 1;
 			report name & " [" & Flags_text(f) & "]: " & integer'image(removals) & " rows removed" severity note;
 		end procedure;
@@ -193,7 +205,8 @@ begin
 
 		running <= false;
 		if errors = 0 then
-			report "tb_Tetris_Controller_rows: PASS (" & integer'image(cases) & " cases)" severity note;
+			report "tb_Tetris_Controller_rows: PASS (" & integer'image(cases) & " cases, score "
+				& integer'image(Score_value(score)) & ")" severity note;
 		else
 			report "tb_Tetris_Controller_rows: FAIL with " & integer'image(errors) & " errors" severity failure;
 		end if;

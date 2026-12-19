@@ -26,6 +26,10 @@ use work.tb_tetris_model.all;
 --     blocked spawn position;
 --   * nothing happens during game over; CLEAR comes only on the cycle that
 --     ends it and is followed by NEW_PIECE on the next cycle;
+--   * Step 14: every NEW_PIECE spawns the piece NEXT_PIECE_TYPE showed
+--     until then; SCORE equals the model's score (100 / 300 / 500 / 800
+--     per lock for 1 / 2 / 3 / 4 rows), checked at every lock and when a
+--     game ends, and is 0 again after each restart;
 -- and, between clock edges:
 --   * the four CAN_* flags and PIECE_OVERLAPS match the model on every
 --     cycle;
@@ -75,6 +79,8 @@ architecture Sim of tb_Tetris_Random_Play is
 	signal new_piece       : std_logic;
 	signal new_piece_type  : piece_type;
 	signal game_over       : std_logic;
+	signal next_piece_type : piece_type;
+	signal score_digits    : score_type;
 	signal query_cell      : block_pos_type := (col => 0, row => 0);
 	signal cell_content    : board_cell_type;
 	signal running         : boolean := true;
@@ -112,7 +118,7 @@ begin
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
 			REMOVE_ROW => remove_row, ROW_INDEX => row_index,
 			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type,
-			GAME_OVER => game_over
+			GAME_OVER => game_over, NEXT_PIECE_TYPE => next_piece_type, SCORE => score_digits
 		);
 
 	datapath : entity work.Tetris_Datapath
@@ -264,7 +270,7 @@ begin
 		-- game over or 30 ticks without rotation), then released for a tick.
 		procedure Press_rotate(n : natural) is
 		begin
-			for k in 1 to n loop
+			for press in 1 to n loop
 				button_rotate <= '1';
 				wait until rising_edge(clock) and (rotate = '1' or new_piece = '1' or game_over = '1')
 					for 30 * TICK * CLK_PERIOD;
@@ -329,6 +335,10 @@ begin
 		variable c_clear, c_md, c_ml, c_mr, c_rot, c_merge, c_rr, c_np, c_go : std_logic;
 		variable c_type          : piece_type;
 		variable c_row           : natural;
+		variable last_next       : piece_type := PIECE_T;   -- NEXT_PIECE_TYPE at the previous edge
+		variable m_score         : natural := 0;           -- model score, locks before the current one
+		variable max_score       : natural := 0;
+		variable score_checks    : natural := 0;
 
 		variable prev_clear      : std_logic := '0';
 		variable prev_go         : std_logic := '0';   -- GAME_OVER at the previous falling edge
@@ -404,6 +414,13 @@ begin
 			c_rot   := rotate; c_merge := merge;   c_rr := remove_row; c_np := new_piece;
 			c_type  := new_piece_type; c_row := row_index; c_go := game_over;
 
+			-- Step 14: the spawned piece is the one the preview showed.
+			if c_np = '1' and cycles > 1 and c_type /= last_next then
+				Fail("NEW_PIECE spawned " & shape_type'image(c_type.shape) & " but the preview showed "
+					& shape_type'image(last_next.shape));
+			end if;
+			last_next := next_piece_type;
+
 			n_moves := 0;
 			if c_md  = '1' then n_moves := n_moves + 1; end if;
 			if c_ml  = '1' then n_moves := n_moves + 1; end if;
@@ -476,6 +493,19 @@ begin
 			end if;
 
 			if c_np = '1' then
+				-- Step 14: score. A lock's rows are all removed before the next
+				-- NEW_PIECE, so the design's score must include them now.
+				if prev_clear = '1' then
+					m_score := 0;          -- restart: the score resets on this same edge
+				else
+					m_score := m_score + Lock_points(rows_this_lock);
+					if Score_value(score_digits) /= m_score then
+						Fail("score " & integer'image(Score_value(score_digits)) & ", model "
+							& integer'image(m_score) & " (game " & integer'image(games + 1) & ")");
+					end if;
+					score_checks := score_checks + 1;
+					if m_score > max_score then max_score := m_score; end if;
+				end if;
 				m_piece := Spawn_position(c_type);
 				m_spawned := m_piece;
 				spawn_cycle := cycles;
@@ -520,6 +550,12 @@ begin
 			n_flag_checks := n_flag_checks + 1;
 
 			if game_over = '1' and prev_go = '0' then
+				-- the last lock's rows were removed before the spawn check
+				if Score_value(score_digits) /= m_score + Lock_points(rows_this_lock) then
+					Fail("score " & integer'image(Score_value(score_digits)) & " at game over, model "
+						& integer'image(m_score + Lock_points(rows_this_lock)));
+				end if;
+				score_checks := score_checks + 1;
 				games := games + 1;
 				if Can_move(m_board, m_piece, 0, 1) and Fits(m_board, Blocks_of(m_piece)) then
 					Fail("GAME_OVER although the new piece can fall and does not overlap");
@@ -552,6 +588,9 @@ begin
 				Fail("shape " & shape_type'image(s) & " never spawned");
 			end if;
 		end loop;
+		report integer'image(score_checks) & " score comparisons, best game " & integer'image(max_score)
+			& " points" severity note;
+		if max_score = 0 then Fail("the score never moved"); end if;
 		report "spawns overlapping the stack that could still fall (game over): "
 			& integer'image(overlap_spawns) severity note;
 

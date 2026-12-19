@@ -14,6 +14,17 @@ use work.vga_package.all;
 --   cell (c, r) drawn as a 19 x 19 block from (8 + 20c + 1, 8 + 20r + 1)
 --   to (8 + 20c + 19, 8 + 20r + 19) in Lookup_color(shape) when filled.
 --
+-- Side panel (Step 14), left edge x = 240:
+--   "NEXT"  label, y = 8;
+--   next-piece box: 4 x 4 cells of 20 px, outline from (240, 32) to
+--   (320, 112), same colours as the board outline, the piece drawn like the
+--   board blocks (stick moved right one cell, square right and down one,
+--   the others down one, so they sit near the middle);
+--   "SCORE" label, y = 136;
+--   6 score digits, y = 160.
+--   Text: 5 x 7 font from tetris_package drawn at 2x, one character every
+--   12 px; labels white, digits yellow.
+--
 -- No divider: a cell counter and a sub-pixel counter (0..19) per axis
 -- advance with the beam. On each pixel tick they are loaded with the values
 -- of the NEXT pixel, so they always describe the pixel that VGA_Timing is
@@ -43,6 +54,8 @@ entity Tetris_View is
 
 		-- From Tetris_Controller
 		GAME_OVER      : in  std_logic;
+		NEXT_PIECE     : in  piece_type;   -- block coordinates before the spawn offset
+		SCORE          : in  score_type;
 
 		-- Pixel colour, one pixel after PIXEL_X / PIXEL_Y; black outside the visible area
 		COLOR          : out color_type
@@ -67,6 +80,75 @@ architecture RTL of Tetris_View is
 	signal   h_sub          : integer range 0 to BLOCK_SIZE-1;
 	signal   v_cell         : integer range 0 to V_OUTSIDE;
 	signal   v_sub          : integer range 0 to BLOCK_SIZE-1;
+
+	-- Side panel (Step 14)
+	constant PANEL_LEFT     : integer := 240;
+	constant PREVIEW_CELLS  : integer := 4;                    -- 4 x 4 cells
+	constant PREVIEW_TOP    : integer := 32;
+	constant P_OUTSIDE      : integer := PREVIEW_CELLS + 1;
+	constant FONT_SCALE     : integer := 2;
+	constant CHAR_WIDTH     : integer := 12;                   -- 10 px glyph + 2 px gap
+	constant CHAR_HEIGHT    : integer := 16;                   -- 14 px glyph + 2 px gap
+	constant TEXT_CHARS     : integer := SCORE_DIGITS;         -- longest line
+	constant LINE_NEXT_Y    : integer := 8;
+	constant LINE_SCORE_Y   : integer := 136;
+	constant LINE_DIGITS_Y  : integer := 160;
+	constant LINE_NONE      : integer := 0;
+	constant LINE_NEXT      : integer := 1;
+	constant LINE_SCORE     : integer := 2;
+	constant LINE_DIGITS    : integer := 3;
+
+	signal   p_hcell        : integer range 0 to P_OUTSIDE;    -- preview: like h_cell / v_cell
+	signal   p_hsub         : integer range 0 to BLOCK_SIZE-1;
+	signal   p_vcell        : integer range 0 to P_OUTSIDE;
+	signal   p_vsub         : integer range 0 to BLOCK_SIZE-1;
+	signal   t_char         : integer range 0 to TEXT_CHARS;   -- TEXT_CHARS = past the text
+	signal   t_hsub         : integer range 0 to CHAR_WIDTH-1;
+	signal   t_line         : integer range LINE_NONE to LINE_DIGITS;
+	signal   t_vsub         : integer range 0 to CHAR_HEIGHT-1;
+
+	-- Character at position index of a text line.
+	function Char_at(line : integer; index : integer; digits : score_type) return char_code_type is
+	begin
+		case line is
+			when LINE_NEXT =>
+				case index is
+					when 0 => return CHAR_N;
+					when 1 => return CHAR_E;
+					when 2 => return CHAR_X;
+					when 3 => return CHAR_T;
+					when others => return CHAR_SPACE;
+				end case;
+			when LINE_SCORE =>
+				case index is
+					when 0 => return CHAR_S;
+					when 1 => return CHAR_C;
+					when 2 => return CHAR_O;
+					when 3 => return CHAR_R;
+					when 4 => return CHAR_E;
+					when others => return CHAR_SPACE;
+				end case;
+			when LINE_DIGITS =>
+				if (index < SCORE_DIGITS) then
+					return digits(SCORE_DIGITS-1 - index);   -- most significant first
+				else
+					return CHAR_SPACE;
+				end if;
+			when others =>
+				return CHAR_SPACE;
+		end case;
+	end function;
+
+	-- Where a piece sits in the 4 x 4 preview box.
+	function Preview_col_offset(shape : shape_type) return integer is
+	begin
+		if (shape = SHAPE_STICK or shape = SHAPE_SQUARE) then return 1; else return 0; end if;
+	end function;
+
+	function Preview_row_offset(shape : shape_type) return integer is
+	begin
+		if (shape = SHAPE_STICK) then return 0; else return 1; end if;
+	end function;
 begin
 
 	-- Cell under the beam; any in-range value outside the board (the
@@ -82,6 +164,14 @@ begin
 			h_sub  <= 0;
 			v_cell <= V_OUTSIDE;
 			v_sub  <= 0;
+			p_hcell <= P_OUTSIDE;
+			p_hsub  <= 0;
+			p_vcell <= P_OUTSIDE;
+			p_vsub  <= 0;
+			t_char  <= TEXT_CHARS;
+			t_hsub  <= 0;
+			t_line  <= LINE_NONE;
+			t_vsub  <= 0;
 
 		elsif rising_edge(CLOCK) then
 			if (PIXEL_TICK = '1') then
@@ -99,6 +189,31 @@ begin
 					end if;
 				end if;
 
+				-- Side panel, horizontal: preview cells and text characters
+				if (PIXEL_X = PANEL_LEFT - 1) then
+					p_hcell <= 0;
+					p_hsub  <= 0;
+					t_char  <= 0;
+					t_hsub  <= 0;
+				else
+					if (p_hcell /= P_OUTSIDE) then
+						if (p_hsub = BLOCK_SIZE-1) then
+							p_hsub  <= 0;
+							p_hcell <= p_hcell + 1;
+						else
+							p_hsub  <= p_hsub + 1;
+						end if;
+					end if;
+					if (t_char /= TEXT_CHARS) then
+						if (t_hsub = CHAR_WIDTH-1) then
+							t_hsub <= 0;
+							t_char <= t_char + 1;
+						else
+							t_hsub <= t_hsub + 1;
+						end if;
+					end if;
+				end if;
+
 				-- Vertical: at the end of a line, values for line PIXEL_Y + 1
 				if (PIXEL_X = LINE_LAST_X) then
 					if (PIXEL_Y = TOP_MARGIN - 1) then
@@ -110,6 +225,36 @@ begin
 							v_cell <= v_cell + 1;
 						else
 							v_sub  <= v_sub + 1;
+						end if;
+					end if;
+
+					if (PIXEL_Y = PREVIEW_TOP - 1) then
+						p_vcell <= 0;
+						p_vsub  <= 0;
+					elsif (p_vcell /= P_OUTSIDE) then
+						if (p_vsub = BLOCK_SIZE-1) then
+							p_vsub  <= 0;
+							p_vcell <= p_vcell + 1;
+						else
+							p_vsub  <= p_vsub + 1;
+						end if;
+					end if;
+
+					if (PIXEL_Y = LINE_NEXT_Y - 1) then
+						t_line <= LINE_NEXT;
+						t_vsub <= 0;
+					elsif (PIXEL_Y = LINE_SCORE_Y - 1) then
+						t_line <= LINE_SCORE;
+						t_vsub <= 0;
+					elsif (PIXEL_Y = LINE_DIGITS_Y - 1) then
+						t_line <= LINE_DIGITS;
+						t_vsub <= 0;
+					elsif (t_line /= LINE_NONE) then
+						if (t_vsub = CHAR_HEIGHT-1) then
+							t_line <= LINE_NONE;
+							t_vsub <= 0;
+						else
+							t_vsub <= t_vsub + 1;
 						end if;
 					end if;
 				end if;
@@ -125,6 +270,13 @@ begin
 		variable h_in_span   : boolean;   -- 8 <= x <= 208
 		variable v_in_span   : boolean;   -- 8 <= y <= 408
 		variable in_block    : boolean;   -- inside the 19 x 19 block of a cell
+		variable p_border    : boolean;   -- on the preview outline
+		variable p_block     : boolean;   -- inside a block of the next piece
+		variable text_on     : boolean;   -- on a lit font pixel
+		variable glyph       : glyph_type;
+		variable font_row    : integer range 0 to FONT_ROWS-1;
+		variable font_col    : integer range 0 to FONT_COLUMNS-1;
+		variable border_col  : color_type;
 	begin
 		if (RESET_N = '0') then
 			COLOR <= COLOR_BLACK;
@@ -138,16 +290,52 @@ begin
 				in_block    := h_cell < BOARD_COLUMNS and v_cell < BOARD_ROWS
 				               and h_sub >= BLOCK_SPACING and v_sub >= BLOCK_SPACING;
 
+				-- Preview box: same outline and block rules on a 4 x 4 grid
+				p_border := (p_hsub = 0 and (p_hcell = 0 or p_hcell = PREVIEW_CELLS)
+				             and (p_vcell < PREVIEW_CELLS or (p_vcell = PREVIEW_CELLS and p_vsub = 0)))
+				         or (p_vsub = 0 and (p_vcell = 0 or p_vcell = PREVIEW_CELLS)
+				             and (p_hcell < PREVIEW_CELLS or (p_hcell = PREVIEW_CELLS and p_hsub = 0)));
+				p_block := false;
+				if (p_hcell < PREVIEW_CELLS and p_vcell < PREVIEW_CELLS
+				    and p_hsub >= BLOCK_SPACING and p_vsub >= BLOCK_SPACING) then
+					for i in 0 to BLOCKS_PER_PIECE-1 loop
+						if (NEXT_PIECE.blocks(i).col + Preview_col_offset(NEXT_PIECE.shape) = p_hcell
+						    and NEXT_PIECE.blocks(i).row + Preview_row_offset(NEXT_PIECE.shape) = p_vcell) then
+							p_block := true;
+						end if;
+					end loop;
+				end if;
+
+				-- Text: glyph pixel (t_hsub / 2, t_vsub / 2) of the character
+				text_on := false;
+				if (t_line /= LINE_NONE and t_char < TEXT_CHARS
+				    and t_hsub < FONT_COLUMNS * FONT_SCALE and t_vsub < FONT_ROWS * FONT_SCALE) then
+					glyph    := FONT(Char_at(t_line, t_char, SCORE));
+					font_row := t_vsub / FONT_SCALE;
+					font_col := t_hsub / FONT_SCALE;
+					text_on  := glyph(font_row)(FONT_COLUMNS-1 - font_col) = '1';
+				end if;
+
+				if (GAME_OVER = '1') then
+					border_col := COLOR_WHITE;
+				else
+					border_col := COLOR_RED;
+				end if;
+
 				if (ACTIVE = '0') then
 					COLOR <= COLOR_BLACK;
-				elsif ((h_on_border and v_in_span) or (v_on_border and h_in_span)) then
-					if (GAME_OVER = '1') then
-						COLOR <= COLOR_WHITE;
-					else
-						COLOR <= COLOR_RED;
-					end if;
+				elsif ((h_on_border and v_in_span) or (v_on_border and h_in_span) or p_border) then
+					COLOR <= border_col;
 				elsif (in_block and CELL_CONTENT.filled = '1') then
 					COLOR <= Lookup_color(CELL_CONTENT.shape);
+				elsif (p_block) then
+					COLOR <= Lookup_color(NEXT_PIECE.shape);
+				elsif (text_on) then
+					if (t_line = LINE_DIGITS) then
+						COLOR <= COLOR_YELLOW;
+					else
+						COLOR <= COLOR_WHITE;
+					end if;
 				else
 					COLOR <= COLOR_BLACK;
 				end if;

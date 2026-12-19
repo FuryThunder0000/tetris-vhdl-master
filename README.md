@@ -14,9 +14,11 @@ by **Primiano Tucci**, written for the Terasic DE1 board. See [Credits and licen
 - **Phases 1 and 2 are complete.** The game is playable with the KEY buttons: pieces
   fall, move, rotate with collision checks, lock, clear rows, spawn at random, end the
   game when blocked, and restart.
+- **Screen extras (Step 14):** the next piece and the score are drawn on the screen,
+  to the right of the board.
 - **Compile:** compiles cleanly with Quartus II 13.0 SP1 for the EP2C70F896C6.
-  - Resources: 5,679 LEs (8 %).
-  - Fmax: 67.7 MHz (50 MHz needed); worst setup slack 5.232 ns.
+  - Resources: 6,043 LEs (9 %), no memory blocks.
+  - Fmax: 67.06 MHz (50 MHz needed); worst setup slack 5.088 ns.
 - **Simulation:** all 14 self-checking testbenches pass in GHDL.
 - **Not done yet:**
   - The test on the real board: the board isn't connected yet. The procedure is in
@@ -69,13 +71,13 @@ bash sim/run_all.sh
 | Path | Contents |
 |---|---|
 | `Tetris_DE2_70.vhd` | Top level: clock enables, reset, button synchronisers, video output to the ADV7123 DAC |
-| `Tetris_Controller.vhd` | Game FSM: fall and move timers, row check, game over and restart |
+| `Tetris_Controller.vhd` | Game FSM: fall and move timers, row check, game over and restart, next piece, score |
 | `Tetris_Datapath.vhd` | Board registers, falling piece, collision and rotation checks, `QUERY_CELL` |
-| `Tetris_View.vhd` | Pixel-scan renderer: (x, y) to cell to colour |
+| `Tetris_View.vhd` | Pixel-scan renderer: (x, y) to cell to colour; next-piece box and score text |
 | `VGA_Timing.vhd` | 640 x 480 @ 60 Hz sync and pixel counters |
 | `Random_Shape.vhd` | 16-bit LFSR piece generator |
 | `Synchroniser.vhd` | 2-flip-flop input synchroniser |
-| `tetris_package.vhd`, `vga_package.vhd` | Types, piece shapes, colours |
+| `tetris_package.vhd`, `vga_package.vhd` | Types, piece shapes, colours, score type, 5 x 7 font |
 | `Tetris_DE2_70.qpf/.qsf/.sdc` | Quartus project, pin assignments, timing constraints |
 | `sim/` | Testbenches, reference model, scripts |
 | `docs/` | Interface reference, migration notes, board test procedure, diagrams |
@@ -143,6 +145,15 @@ The original MVC structure, entity names and signal names are kept. What changed
 - **Spawn check:** fixed a bug where a held button could move a new piece before the
   game checked whether its spawn was blocked.
 - **Row clearing:** the scan algorithm is kept and is now verified with testbenches.
+
+### Screen extras (new)
+
+- **Next piece:** a box to the right of the board shows the piece that comes next.
+  The Controller draws each random piece one spawn in advance.
+- **Score:** six digits under the box. One lock earns 100, 300, 500 or 800 points for
+  1, 2, 3 or 4 cleared rows. The score goes back to 0 when a new game starts.
+- Both are drawn by the View as the beam scans, like the board: no framebuffer, no
+  extra pins. The text uses a small 5 x 7 font stored in `tetris_package`.
 
 ### Verification and documentation (new)
 

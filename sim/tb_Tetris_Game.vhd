@@ -2,6 +2,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use std.env.all;
 use work.tetris_package.all;
+use work.tb_tetris_model.all;
 
 -- Integration testbench: real Tetris_Controller + Tetris_Datapath, no View.
 -- Time is compressed (TIME_10MS every TICK clocks); no button is pressed.
@@ -46,6 +47,8 @@ architecture Sim of tb_Tetris_Game is
 	signal new_piece       : std_logic;
 	signal new_piece_type  : piece_type;
 	signal game_over       : std_logic;
+	signal next_piece_type : piece_type;
+	signal score           : score_type;
 	signal query_cell      : block_pos_type := (col => 0, row => 0);
 	signal cell_content    : board_cell_type;
 	signal running         : boolean := true;
@@ -79,7 +82,7 @@ begin
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
 			REMOVE_ROW => remove_row, ROW_INDEX => row_index,
 			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type,
-			GAME_OVER => game_over
+			GAME_OVER => game_over, NEXT_PIECE_TYPE => next_piece_type, SCORE => score
 		);
 
 	datapath : entity work.Tetris_Datapath
@@ -311,6 +314,9 @@ begin
 		Count_filled(n);
 		if n /= BLOCKS_PER_PIECE then
 			Fail(integer'image(n) & " filled cells after restart, expected only the new piece (4)");
+		end if;
+		if Score_value(score) /= 0 then
+			Fail("score " & integer'image(Score_value(score)) & " after restart, expected 0");
 		end if;
 		falls := 0;
 		for i in 1 to 120 * TICK loop

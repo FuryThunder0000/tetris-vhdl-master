@@ -18,6 +18,11 @@ use work.vga_package.all;
 -- division and modulo (independent of the View's counters):
 --   black background; red outline (8,8)-(208,408) inclusive;
 --   cell (c,r) filled from (8+20c+1, 8+20r+1) to (8+20c+19, 8+20r+19).
+-- Step 14 side panel, same reference style: "NEXT" at (240, 8), the
+-- next-piece box with outline (240,32)-(320,112) and 19 x 19 blocks,
+-- "SCORE" at (240, 136), six digits at (240, 160); 5 x 7 font at 2x, one
+-- character every 12 px. Frame 0 shows an L and score 123456, frame 1 a
+-- stick and 789000 (every digit drawn once).
 -- COLOR is expected exactly one pixel after PIXEL_X / PIXEL_Y.
 -- The first frame is also written to sim/out/tb_Tetris_View.ppm.
 
@@ -39,6 +44,11 @@ architecture Sim of tb_Tetris_View is
 	signal cell_content : board_cell_type;
 	signal color        : color_type;
 	signal game_over    : std_logic := '0';
+	signal next_piece   : piece_type := PIECE_L;
+	signal score        : score_type := SCORE_ZERO;
+
+	constant SCORE_A    : score_type := (6, 5, 4, 3, 2, 1);   -- shows 123456
+	constant SCORE_B    : score_type := (0, 0, 0, 9, 8, 7);   -- shows 789000
 	signal running      : boolean := true;
 
 	function Test_filled(c : natural; r : natural) return boolean is
@@ -53,8 +63,75 @@ architecture Sim of tb_Tetris_View is
 		return shape_type'val((c + r) mod 7);
 	end function;
 
+	-- Reference for the side panel (independent of the View's counters).
+	function Char_code(c : character) return char_code_type is
+	begin
+		case c is
+			when 'N' => return CHAR_N;  when 'E' => return CHAR_E;
+			when 'X' => return CHAR_X;  when 'T' => return CHAR_T;
+			when 'S' => return CHAR_S;  when 'C' => return CHAR_C;
+			when 'O' => return CHAR_O;  when 'R' => return CHAR_R;
+			when '0' to '9' => return character'pos(c) - character'pos('0');
+			when others => return CHAR_SPACE;
+		end case;
+	end function;
+
+	function Score_text(sc : score_type) return string is
+		variable t : string(1 to 6);
+	begin
+		for i in 0 to 5 loop
+			t(i + 1) := character'val(character'pos('0') + sc(5 - i));
+		end loop;
+		return t;
+	end function;
+
+	-- Lit pixel of text t drawn from (240, y0)?
+	function Text_lit(t : string; px : natural; py : natural; y0 : natural) return boolean is
+		variable k, sx, sy : natural;
+	begin
+		if px < 240 or py < y0 or py >= y0 + 14 then return false; end if;
+		k  := (px - 240) / 12;
+		sx := (px - 240) mod 12;
+		sy := py - y0;
+		if k >= t'length or sx >= 10 then return false; end if;
+		return FONT(Char_code(t(t'low + k)))(sy / 2)(4 - sx / 2) = '1';
+	end function;
+
+	function Panel_color(px : natural; py : natural; border : color_type;
+	                     np : piece_type; sc : score_type) return color_type is
+		variable c, r, sx, sy, co, ro : integer;
+	begin
+		if ((px = 240 or px = 320) and py >= 32 and py <= 112)
+			or ((py = 32 or py = 112) and px >= 240 and px <= 320) then
+			return border;
+		end if;
+		if px > 240 and px < 320 and py > 32 and py < 112 then
+			c  := (px - 240) / 20;  r  := (py - 32) / 20;
+			sx := (px - 240) mod 20; sy := (py - 32) mod 20;
+			co := 0; ro := 1;
+			if np.shape = SHAPE_STICK then co := 1; ro := 0; end if;
+			if np.shape = SHAPE_SQUARE then co := 1; end if;
+			if sx >= 1 and sy >= 1 then
+				for i in 0 to 3 loop
+					if np.blocks(i).col + co = c and np.blocks(i).row + ro = r then
+						return Lookup_color(np.shape);
+					end if;
+				end loop;
+			end if;
+			return COLOR_BLACK;
+		end if;
+		if Text_lit("NEXT", px, py, 8) or Text_lit("SCORE", px, py, 136) then
+			return COLOR_WHITE;
+		end if;
+		if Text_lit(Score_text(sc), px, py, 160) then
+			return COLOR_YELLOW;
+		end if;
+		return COLOR_BLACK;
+	end function;
+
 	-- Reference: colour of pixel (px, py) in the visible area.
-	function Expected_color(px : natural; py : natural; border : color_type) return color_type is
+	function Expected_color(px : natural; py : natural; border : color_type;
+	                        np : piece_type; sc : score_type) return color_type is
 		constant L : natural := 8;    -- LEFT_MARGIN
 		constant T : natural := 8;    -- TOP_MARGIN
 		constant S : natural := 20;   -- BLOCK_SIZE
@@ -74,6 +151,9 @@ architecture Sim of tb_Tetris_View is
 			if sx >= 1 and sy >= 1 and Test_filled(c, rr) then
 				return Lookup_color(Test_shape(c, rr));
 			end if;
+		end if;
+		if px > R then
+			return Panel_color(px, py, border, np, sc);
 		end if;
 		return COLOR_BLACK;
 	end function;
@@ -111,7 +191,7 @@ begin
 			CLOCK => clock, RESET_N => reset_n, PIXEL_TICK => pixel_tick,
 			PIXEL_X => x, PIXEL_Y => y, ACTIVE => active,
 			QUERY_CELL => query_cell, CELL_CONTENT => cell_content,
-			GAME_OVER => game_over, COLOR => color
+			GAME_OVER => game_over, NEXT_PIECE => next_piece, SCORE => score, COLOR => color
 		);
 
 	-- Board model: combinational answer, like the Datapath's CellQuery.
@@ -133,6 +213,9 @@ begin
 		variable border_pixels : natural := 0;
 		variable border       : color_type;
 		variable block_pixels : natural := 0;
+		variable panel_border : natural := 0;   -- preview outline pixels
+		variable panel_blocks : natural := 0;   -- next-piece block pixels
+		variable text_pixels  : natural := 0;
 		variable filled_cells : natural := 0;
 		variable prev_x       : natural := 0;
 		variable prev_y       : natural := 0;
@@ -162,13 +245,18 @@ begin
 			-- Frame 0: normal play (red outline, dumped to the PPM file).
 			-- Frame 1: GAME_OVER = '1' (white outline).
 			if frame = 0 then
-				game_over <= '0';
-				border    := COLOR_RED;
+				game_over  <= '0';
+				border     := COLOR_RED;
+				next_piece <= PIECE_L;
+				score      <= SCORE_A;
 			else
-				game_over <= '1';
-				border    := COLOR_WHITE;
+				game_over  <= '1';
+				border     := COLOR_WHITE;
+				next_piece <= PIECE_STICK;
+				score      <= SCORE_B;
 			end if;
 			pixels := 0; border_pixels := 0; block_pixels := 0; ticks := 0;
+			panel_border := 0; panel_blocks := 0; text_pixels := 0;
 
 			-- One full frame: 800 x 525 pixel ticks.
 			while ticks < 800 * 525 loop
@@ -179,7 +267,7 @@ begin
 
 				-- COLOR now belongs to the pixel presented on the previous tick.
 				if prev_active = '1' then
-					exp := Expected_color(prev_x, prev_y, border);
+					exp := Expected_color(prev_x, prev_y, border, next_piece, score);
 					if color /= exp then
 						errors := errors + 1;
 						if errors <= 10 then
@@ -187,10 +275,20 @@ begin
 								& integer'image(prev_y) & "): got " & Hex(color) & ", expected " & Hex(exp) severity error;
 						end if;
 					end if;
-					if color = border then
-						border_pixels := border_pixels + 1;
-					elsif color /= COLOR_BLACK then
-						block_pixels := block_pixels + 1;
+					if prev_x <= 208 then             -- board
+						if color = border then
+							border_pixels := border_pixels + 1;
+						elsif color /= COLOR_BLACK then
+							block_pixels := block_pixels + 1;
+						end if;
+					elsif prev_y >= 32 and prev_y <= 112 then   -- preview box
+						if color = border then
+							panel_border := panel_border + 1;
+						elsif color /= COLOR_BLACK then
+							panel_blocks := panel_blocks + 1;
+						end if;
+					elsif color /= COLOR_BLACK then            -- text
+						text_pixels := text_pixels + 1;
 					end if;
 					pixels := pixels + 1;
 					if frame = 0 then
@@ -223,6 +321,17 @@ begin
 				report "frame " & integer'image(frame) & ": outline has " & integer'image(border_pixels)
 					& " pixels" severity error;
 			end if;
+			-- Preview outline: 4 sides of 81 px minus 4 corners; 4 blocks of 19 x 19.
+			if panel_border /= 4*81 - 4 or panel_blocks /= 4 * 19 * 19 then
+				errors := errors + 1;
+				report "frame " & integer'image(frame) & ": preview outline " & integer'image(panel_border)
+					& " px (expected 320), next-piece blocks " & integer'image(panel_blocks)
+					& " px (expected 1444)" severity error;
+			end if;
+			if text_pixels = 0 then
+				errors := errors + 1;
+				report "frame " & integer'image(frame) & ": no text drawn" severity error;
+			end if;
 		end loop;
 
 		for c in 0 to BOARD_COLUMNS-1 loop
@@ -242,7 +351,7 @@ begin
 		running <= false;
 		if errors = 0 then
 			report "tb_Tetris_View: PASS (2 frames, normal and game over, " & integer'image(pixels) & " pixels each, "
-				& integer'image(filled_cells) & " filled cells, image in " & PPM_FILE & ")" severity note;
+				& integer'image(filled_cells) & " filled cells, preview and score text, image in " & PPM_FILE & ")" severity note;
 		else
 			report "tb_Tetris_View: FAIL with " & integer'image(errors) & " errors" severity failure;
 		end if;

@@ -51,6 +51,8 @@ architecture Sim of tb_Tetris_Screenshots is
 	signal row_index       : integer range 0 to BOARD_ROWS-1;
 	signal new_piece_type  : piece_type;
 	signal game_over       : std_logic;
+	signal next_piece_type : piece_type;
+	signal score_digits    : score_type;
 	signal query_cell      : block_pos_type;
 	signal cell_content    : board_cell_type;
 	signal hs, vs, active  : std_logic;
@@ -105,7 +107,7 @@ begin
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
 			REMOVE_ROW => remove_row, ROW_INDEX => row_index,
 			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type,
-			GAME_OVER => game_over
+			GAME_OVER => game_over, NEXT_PIECE_TYPE => next_piece_type, SCORE => score_digits
 		);
 
 	datapath : entity work.Tetris_Datapath
@@ -129,7 +131,7 @@ begin
 		port map (CLOCK => clock, RESET_N => reset_n, PIXEL_TICK => pixel_tick,
 		          PIXEL_X => x, PIXEL_Y => y, ACTIVE => active,
 		          QUERY_CELL => query_cell, CELL_CONTENT => cell_content,
-		          GAME_OVER => game_over, COLOR => color);
+		          GAME_OVER => game_over, NEXT_PIECE => next_piece_type, SCORE => score_digits, COLOR => color);
 
 
 	-- Model of the board, updated from the commands the Datapath sees
@@ -321,7 +323,7 @@ begin
 		-- game over or 30 ticks without rotation), then released for a tick.
 		procedure Press_rotate(n : natural) is
 		begin
-			for k in 1 to n loop
+			for press in 1 to n loop
 				button_rotate <= '1';
 				wait until rising_edge(clock) and (rotate = '1' or new_piece = '1' or game_over = '1')
 					for 30 * TICK * CLK_PERIOD;
