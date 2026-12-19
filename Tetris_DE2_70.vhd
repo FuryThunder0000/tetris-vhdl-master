@@ -20,8 +20,10 @@ use work.vga_package.all;
 --
 -- Temporary inputs (task 15), until the gamepad Input_Unit:
 --   KEY3 = left, KEY2 = down (faster fall), KEY1 = right, KEY0 = rotate,
---   all active low, through a 2-flop synchroniser, no edge detection: the
---   Controller acts on them only on its move_time pulse.
+--   all active low, through a 2-flop synchroniser. The Controller acts on
+--   them only on its move_time pulse (every 100 ms): left, right and down
+--   act while held; rotate acts once per press (edge detected in the
+--   Controller).
 --   SW17 = global reset (up = reset).
 --   SW16 = video test pattern (up = colour bars instead of the game; the
 --          game keeps running underneath). For checking the monitor and

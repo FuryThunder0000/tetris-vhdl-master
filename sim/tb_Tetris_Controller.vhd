@@ -17,6 +17,11 @@ use work.tetris_package.all;
 -- Step 5: fall period (50 ticks, 10 with BUTTON_DOWN, and a quick switch to
 --         the fast speed), move period (10 ticks) also while BUTTON_DOWN is
 --         held, CAN_* gating, rotate > left > right priority, lock sequence.
+-- Rotate once per press: a held rotate button rotates once; each new press
+--         rotates once at the next move pulse, even a press shorter than the
+--         move period; several presses before one move pulse give one
+--         rotation; a refused rotation is dropped, not done later; holding
+--         rotate does not block left/right.
 -- Spawn overlap: PIECE_OVERLAPS = '1' during play changes nothing (falls go
 --         on, no game over); PIECE_OVERLAPS = '1' at the spawn check of a
 --         new piece that could still fall ends the game, and nothing moves.
@@ -118,7 +123,7 @@ begin
 	stimulus : process
 		variable errors : natural := 0;
 		variable t0, t1 : natural;
-		variable n      : natural;
+		variable n, n2  : natural;
 		type shape_count_type is array(shape_type) of natural;
 		variable shape_count : shape_count_type := (others => 0);
 
@@ -176,6 +181,20 @@ begin
 			result := k;
 		end procedure;
 
+		-- Count pulses on two signals during the same cycles.
+		procedure Count_two(signal a, b : in std_logic; cycles : natural;
+		                    na, nb : out natural) is
+			variable ka, kb : natural := 0;
+		begin
+			for i in 1 to cycles loop
+				Step;
+				if a = '1' then ka := ka + 1; end if;
+				if b = '1' then kb := kb + 1; end if;
+			end loop;
+			na := ka;
+			nb := kb;
+		end procedure;
+
 		procedure Check_period(signal s : in std_logic; name : string;
 		                       period_ticks : natural; repeats : natural) is
 			variable a, b : natural;
@@ -230,29 +249,71 @@ begin
 			Fail("MOVE_LEFT issued while CAN_MOVE_LEFT = '0'");
 		end if;
 
-		-- Priority rotate > left > right, each gated by its flag.
+		-- Rotate once per press; priority rotate > left > right, each gated
+		-- by its flag. BUTTON_LEFT is still held from the tests above.
 		can_move_left  <= '1';
 		can_move_right <= '1';
 		can_rotate     <= '1';
-		button_rotate  <= '1';
+		button_rotate  <= '1';               -- press and hold
 		button_right   <= '1';
-		Count(rotate, 50 * TICK, n);
-		if n /= 5 then
-			Fail(integer'image(n) & " ROTATE in 50 ticks, expected 5");
+		Count_two(rotate, move_left, 50 * TICK, n, n2);
+		if n /= 1 or n2 /= 4 then
+			Fail("rotate pressed and held 50 ticks: " & integer'image(n) & " ROTATE and "
+				& integer'image(n2) & " MOVE_LEFT, expected 1 and 4 (one rotation per press)");
 		end if;
-		Count(move_left, 50 * TICK, n);
-		if n /= 0 then
-			Fail("MOVE_LEFT issued while rotate has priority");
-		end if;
-		can_rotate <= '0';
-		Count(move_left, 50 * TICK, n);
-		if n /= 5 then
-			Fail(integer'image(n) & " MOVE_LEFT with CAN_ROTATE = '0', expected 5");
+		Count_two(rotate, move_left, 50 * TICK, n, n2);
+		if n /= 0 or n2 /= 5 then
+			Fail("rotate still held 50 more ticks: " & integer'image(n) & " ROTATE and "
+				& integer'image(n2) & " MOVE_LEFT, expected 0 and 5");
 		end if;
 		button_left <= '0';
+		-- Three separate presses, each held 20 ticks: three rotations.
+		for k in 1 to 3 loop
+			button_rotate <= '0';
+			for i in 1 to TICK loop Step; end loop;
+			button_rotate <= '1';
+			Count(rotate, 20 * TICK, n);
+			if n /= 1 then
+				Fail("press " & integer'image(k) & ": " & integer'image(n) & " ROTATE, expected 1");
+			end if;
+		end loop;
+		-- A tap of 1 tick (shorter than the 10-tick move period) still rotates.
+		button_rotate <= '0';
+		for i in 1 to 5 * TICK loop Step; end loop;
+		button_rotate <= '1';
+		for i in 1 to TICK loop Step; end loop;
+		button_rotate <= '0';
+		Count(rotate, 20 * TICK, n);
+		if n /= 1 then
+			Fail("short tap: " & integer'image(n) & " ROTATE, expected 1");
+		end if;
+		-- Two taps between two move pulses: one rotation.
+		Next_pulse(move_right, 20 * TICK, "MOVE_RIGHT", t0);
+		for k in 1 to 2 loop
+			button_rotate <= '1'; Step; Step;
+			button_rotate <= '0'; Step; Step;
+		end loop;
+		Count(rotate, 20 * TICK, n);
+		if n /= 1 then
+			Fail("two taps before one move pulse: " & integer'image(n) & " ROTATE, expected 1");
+		end if;
+		-- Refused rotation (CAN_ROTATE = '0') is dropped: it does not happen
+		-- later when CAN_ROTATE comes back. The move slot goes to the right.
+		can_rotate <= '0';
+		button_rotate <= '1';
+		Count_two(rotate, move_right, 10 * TICK, n, n2);
+		if n /= 0 or n2 /= 1 then
+			Fail("refused rotation: " & integer'image(n) & " ROTATE and " & integer'image(n2)
+				& " MOVE_RIGHT in 10 ticks, expected 0 and 1");
+		end if;
+		can_rotate <= '1';                   -- button still held: no new press
+		Count(rotate, 30 * TICK, n);
+		if n /= 0 then
+			Fail("refused rotation was done later (" & integer'image(n) & " ROTATE)");
+		end if;
 		Count(move_right, 50 * TICK, n);
 		if n /= 5 then
-			Fail(integer'image(n) & " MOVE_RIGHT, expected 5");
+			Fail(integer'image(n) & " MOVE_RIGHT while rotate is held, expected 5");
 		end if;
 		button_rotate <= '0';
 		button_right  <= '0';

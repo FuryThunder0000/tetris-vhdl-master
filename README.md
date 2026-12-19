@@ -30,7 +30,7 @@ by **Primiano Tucci**, written for the Terasic DE1 board. See [Credits and licen
 | KEY3 | Move left |
 | KEY1 | Move right |
 | KEY2 (held) | Fall faster |
-| KEY0 | Rotate clockwise |
+| KEY0 | Rotate clockwise (once per press) |
 | Any KEY after game over | Start a new game |
 | SW17 up | Reset (down = run) |
 | SW16 up | Colour-bar test pattern (down = game) |
@@ -124,6 +124,8 @@ The original MVC structure, entity names and signal names are kept. What changed
   - `CAN_ROTATE` is now a real check: walls, floor, top and filled cells. The original
     hard-wired it to `'1'`.
   - Moves and rotations are range-safe at the walls.
+  - Rotation happens once per press of KEY0. Holding the key used to rotate the piece
+    every 100 ms, which made it hard to control.
   - The square no longer rotates: rotating it around its corner pivot used to shift it
     by one cell.
 - **Random pieces:** a 16-bit maximal-length LFSR replaces the counter. The old counter

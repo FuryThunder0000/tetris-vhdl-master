@@ -316,6 +316,21 @@ begin
 			btn <= '0';
 		end procedure;
 
+		-- Rotate n times: one press per rotation (the Controller rotates once
+		-- per press). Each press is held until the ROTATE pulse (or a lock,
+		-- game over or 30 ticks without rotation), then released for a tick.
+		procedure Press_rotate(n : natural) is
+		begin
+			for k in 1 to n loop
+				button_rotate <= '1';
+				wait until rising_edge(clock) and (rotate = '1' or new_piece = '1' or game_over = '1')
+					for 30 * TICK * CLK_PERIOD;
+				button_rotate <= '0';
+				exit when rotate /= '1';
+				Hold_ticks(1);
+			end loop;
+		end procedure;
+
 		-- Pause the game, write one full frame of the View, resume.
 		procedure Capture(name : string) is
 			variable px, py : natural;
@@ -380,7 +395,7 @@ begin
 			if phase = 2 then
 				-- end the game: careless drops (random rotation and column)
 				button_down <= '1';
-				Press_for(button_rotate, rotate, Random(3));
+				Press_rotate(Random(3));
 				if Random(2) = 0 then
 					Press_for(button_left, move_left, Random(5));
 				else
@@ -393,7 +408,7 @@ begin
 			elsif phase = 0 and Random(8) = 0 then
 				-- a few careless pieces so the stack looks like a real game
 				button_down <= '1';
-				Press_for(button_rotate, rotate, Random(3));
+				Press_rotate(Random(3));
 				if Random(2) = 0 then
 					Press_for(button_left, move_left, Random(5));
 				else
@@ -405,7 +420,7 @@ begin
 
 			else
 				Plan(model_board_s, model_piece_s, phase = 1, k, dx, lines, landing);
-				Press_for(button_rotate, rotate, k);
+				Press_rotate(k);
 				if dx < 0 then
 					Press_for(button_left, move_left, -dx);
 				else

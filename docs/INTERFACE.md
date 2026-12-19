@@ -126,7 +126,7 @@ Video pipeline, in pixels after `VGA_Timing` presents a pixel on `PIXEL_X` / `PI
 |---|---|---|---|---|
 | `CLOCK`, `RESET_N` | in | `std_logic` | 1 each | top |
 | `TIME_10MS` | in | `std_logic` | 1 | top `timegen` |
-| `BUTTON_LEFT`, `BUTTON_RIGHT`, `BUTTON_DOWN`, `BUTTON_ROTATE` | in | `std_logic` | 1 each | top, active high, synchronised, levels (no edge detection) |
+| `BUTTON_LEFT`, `BUTTON_RIGHT`, `BUTTON_DOWN`, `BUTTON_ROTATE` | in | `std_logic` | 1 each | top, active high, synchronised, levels. The Controller detects the press (rising edge) of `BUTTON_ROTATE` only |
 | `CAN_MOVE_LEFT`, `CAN_MOVE_RIGHT`, `CAN_MOVE_DOWN`, `CAN_ROTATE` | in | `std_logic` | 1 each | Datapath |
 | `PIECE_OVERLAPS` | in | `std_logic` | 1 | Datapath; read only in the spawn check |
 | `ROW_IS_COMPLETE` | in | `std_logic` | 1 | Datapath |
@@ -143,7 +143,7 @@ Timing, counted in clocks from the edge where `TIME_10MS = '1'` (call it E0):
 |---|---|
 | `TimedFall` | `move_piece_down` pulse (seen at E1) every `fall_speed` ticks: 50 (500 ms), or 10 (100 ms) while `BUTTON_DOWN`. When down is pressed during a slow countdown the countdown is clamped, so the first fast fall comes within 100 ms |
 | `TimedMove` | `move_time` pulse (seen at E3) every `MOVEMENT_SPEED = 10` ticks (100 ms). The 2-cycle delay after the fall pulse keeps the two from coinciding and lets the Datapath apply a fall or lock first |
-| `Controller_RTL` (game FSM) | `ST_PLAYING`: on `move_piece_down`, `MOVE_DOWN` if `CAN_MOVE_DOWN`, else lock: `MERGE` + `NEW_PIECE` (with the next random piece) + row check request + spawn check. On `move_time`, priority rotate > left > right, each only if its `CAN_*` flag is `'1'`. The new piece does not move or fall until its spawn check, done on the first tick at which the row check is idle: `CAN_MOVE_DOWN = '0'` or `PIECE_OVERLAPS = '1'` -> `ST_GAME_OVER`. `PIECE_OVERLAPS` is read nowhere else, so a fall, move or rotation never ends the game. `ST_GAME_OVER`: nothing moves; a rising edge of "any button" issues `CLEAR` -> `ST_RESTART`. `ST_RESTART` (1 cycle): `NEW_PIECE`, spawn check, -> `ST_PLAYING` |
+| `Controller_RTL` (game FSM) | `ST_PLAYING`: on `move_piece_down`, `MOVE_DOWN` if `CAN_MOVE_DOWN`, else lock: `MERGE` + `NEW_PIECE` (with the next random piece) + row check request + spawn check. On `move_time`, priority rotate > left > right, each only if its `CAN_*` flag is `'1'`. Left and right act on every `move_time` while held. Rotate acts once per press: a rising edge of `BUTTON_ROTATE` sets `rotate_pending`; the next `move_time` rotates if `CAN_ROTATE = '1'` and clears it either way (a refused rotation is dropped). A pending press is also dropped when the piece locks and during game over. The new piece does not move or fall until its spawn check, done on the first tick at which the row check is idle: `CAN_MOVE_DOWN = '0'` or `PIECE_OVERLAPS = '1'` -> `ST_GAME_OVER`. `PIECE_OVERLAPS` is read nowhere else, so a fall, move or rotation never ends the game. `ST_GAME_OVER`: nothing moves; a rising edge of "any button" issues `CLEAR` -> `ST_RESTART`. `ST_RESTART` (1 cycle): `NEW_PIECE`, spawn check, -> `ST_PLAYING` |
 | `Row_check` | FSM `IDLE / CHECKING_ROW / WAIT_ROW_REMOVAL`. Starts at row 19 after each lock. Complete row: `REMOVE_ROW`, one wait cycle, check the **same** row again. Otherwise move up one row; after row 0, back to `IDLE`. Duration: 20 cycles + 2 per removed row |
 | `random_generator` (`Random_Shape`) | free-running LFSR; `random_piece` is sampled when `NEW_PIECE` is issued |
 
@@ -243,7 +243,7 @@ clock; bits (10, 5, 0) form 0..7, a 7 is rejected (`SHAPE` keeps its value).
 | KEY3 | left (one column per 100 ms while held) |
 | KEY2 | faster fall (one row per 100 ms while held) |
 | KEY1 | right |
-| KEY0 | rotate clockwise (one rotation per 100 ms while held) |
+| KEY0 | rotate clockwise, once per press (at the next 100 ms move pulse); holding it does not repeat |
 | any KEY, during game over | restart |
 | SW17 | up = reset (game restarts with a square), down = run |
 | SW16 | up = test pattern (colour bars, white frame, checkerboard), down = game |

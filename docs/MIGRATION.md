@@ -478,6 +478,34 @@ over those blocks when it locked (the Step 11 limitation).
   5.446 ns, hold 0.391 ns (slow model); only the known "power up to High" critical
   warnings.
 
+## Step 12c: rotate once per press
+
+Found on the board: the piece rotated several times per press of KEY0. The Controller
+rotated on every 100 ms move pulse while KEY0 was held (Step 6: no edge detection),
+so a normal press gave 1 to 3 rotations depending on when it started.
+
+- Controller: `rotate_prev` and `rotate_pending` registers. A rising edge of
+  `BUTTON_ROTATE` sets `rotate_pending`; the next `move_time` rotates if `CAN_ROTATE =
+  '1'` and clears it either way, so a refused rotation is dropped, not done later. A
+  pending press is dropped when the piece locks and during game over, so the press
+  that restarts a game does not rotate the new piece. Reset sets `rotate_prev` to `'1'`
+  (a key held through reset is not a press).
+- Unchanged: left, right and down still act on every move pulse while held; rotate
+  still has priority over left and right on the move pulse it uses; the reaction time
+  is still up to one move period (100 ms).
+- Holding KEY0 no longer blocks left and right (it used to win every move pulse).
+- Testbenches:
+  - `tb_Tetris_Controller`: rotate held for 100 ticks rotates once (and left moves on
+    the other move pulses); three separate presses rotate three times; a 1-tick tap
+    rotates; two taps before one move pulse rotate once; a refused rotation is not
+    done later; right moves every move pulse while rotate is held. With the Step 12b
+    Controller this test fails (5 rotations while held, none for a short tap).
+  - `tb_Tetris_Random_Play` and `tb_Tetris_Screenshots`: the players press KEY0 once
+    per rotation (`Press_rotate`) instead of holding it.
+- All 12 regression testbenches pass; `sim/screenshots.sh` still renders the 5 frames.
+- Quartus 13.0 SP1: no error; 5,734 LEs, 1,436 registers; worst setup slack 5.479 ns,
+  hold 0.391 ns (slow model); same "power up to High" critical warnings as before.
+
 ## Open questions (waiting for answers)
 
 None at the moment.
