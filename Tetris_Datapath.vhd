@@ -25,6 +25,7 @@ entity Tetris_Datapath is
 		CAN_MOVE_RIGHT  : out std_logic;
 		CAN_MOVE_DOWN   : out std_logic;
 		CAN_ROTATE      : out std_logic;
+		PIECE_OVERLAPS  : out std_logic;  -- '1' when a block of the falling piece is on a filled cell
 		ROW_IS_COMPLETE : out std_logic;
 		-- Connections for the View
 		QUERY_CELL      : in  block_pos_type;
@@ -154,6 +155,10 @@ begin
 	
 	-- CAN_* flags: '0' when one of the 4 blocks would leave the board or
 	-- land on a filled cell.
+	-- PIECE_OVERLAPS: '1' when one of the 4 blocks is already on a filled
+	-- cell. Moves never cause this (the CAN_* flags forbid it); only a new
+	-- piece spawned onto the stack does. The Controller reads it only in
+	-- its spawn check.
 	CanMove_Signals : process(falling_piece, board, rotated_blocks)
 		variable cur_block          : block_pos_type;
 		variable left_cell_filled   : std_logic;
@@ -164,10 +169,15 @@ begin
 		CAN_MOVE_RIGHT <= '1';
 		CAN_MOVE_DOWN  <= '1';
 		CAN_ROTATE     <= '1';
-		
+		PIECE_OVERLAPS <= '0';
+
 		for i in 0 to BLOCKS_PER_PIECE-1 loop
 			cur_block := falling_piece.blocks(i);
-			
+
+			if (board.cells(cur_block.col, cur_block.row).filled = '1') then
+				PIECE_OVERLAPS <= '1';
+			end if;
+
 			if (cur_block.col = 0) then
 				CAN_MOVE_LEFT <= '0';
 			else

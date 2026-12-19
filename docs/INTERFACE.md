@@ -128,6 +128,7 @@ Video pipeline, in pixels after `VGA_Timing` presents a pixel on `PIXEL_X` / `PI
 | `TIME_10MS` | in | `std_logic` | 1 | top `timegen` |
 | `BUTTON_LEFT`, `BUTTON_RIGHT`, `BUTTON_DOWN`, `BUTTON_ROTATE` | in | `std_logic` | 1 each | top, active high, synchronised, levels (no edge detection) |
 | `CAN_MOVE_LEFT`, `CAN_MOVE_RIGHT`, `CAN_MOVE_DOWN`, `CAN_ROTATE` | in | `std_logic` | 1 each | Datapath |
+| `PIECE_OVERLAPS` | in | `std_logic` | 1 | Datapath; read only in the spawn check |
 | `ROW_IS_COMPLETE` | in | `std_logic` | 1 | Datapath |
 | `CLEAR` | out | `std_logic` | 1 | Datapath, registered pulse (restart) |
 | `MOVE_DOWN`, `MOVE_LEFT`, `MOVE_RIGHT`, `ROTATE`, `MERGE`, `NEW_PIECE` | out | `std_logic` | 1 each | Datapath, registered one-cycle pulses |
@@ -142,7 +143,7 @@ Timing, counted in clocks from the edge where `TIME_10MS = '1'` (call it E0):
 |---|---|
 | `TimedFall` | `move_piece_down` pulse (seen at E1) every `fall_speed` ticks: 50 (500 ms), or 10 (100 ms) while `BUTTON_DOWN`. When down is pressed during a slow countdown the countdown is clamped, so the first fast fall comes within 100 ms |
 | `TimedMove` | `move_time` pulse (seen at E3) every `MOVEMENT_SPEED = 10` ticks (100 ms). The 2-cycle delay after the fall pulse keeps the two from coinciding and lets the Datapath apply a fall or lock first |
-| `Controller_RTL` (game FSM) | `ST_PLAYING`: on `move_piece_down`, `MOVE_DOWN` if `CAN_MOVE_DOWN`, else lock: `MERGE` + `NEW_PIECE` (with the next random piece) + row check request + spawn check. On `move_time`, priority rotate > left > right, each only if its `CAN_*` flag is `'1'`. The new piece does not move or fall until its spawn check, done on the first tick at which the row check is idle: `CAN_MOVE_DOWN = '0'` -> `ST_GAME_OVER`. `ST_GAME_OVER`: nothing moves; a rising edge of "any button" issues `CLEAR` -> `ST_RESTART`. `ST_RESTART` (1 cycle): `NEW_PIECE`, spawn check, -> `ST_PLAYING` |
+| `Controller_RTL` (game FSM) | `ST_PLAYING`: on `move_piece_down`, `MOVE_DOWN` if `CAN_MOVE_DOWN`, else lock: `MERGE` + `NEW_PIECE` (with the next random piece) + row check request + spawn check. On `move_time`, priority rotate > left > right, each only if its `CAN_*` flag is `'1'`. The new piece does not move or fall until its spawn check, done on the first tick at which the row check is idle: `CAN_MOVE_DOWN = '0'` or `PIECE_OVERLAPS = '1'` -> `ST_GAME_OVER`. `PIECE_OVERLAPS` is read nowhere else, so a fall, move or rotation never ends the game. `ST_GAME_OVER`: nothing moves; a rising edge of "any button" issues `CLEAR` -> `ST_RESTART`. `ST_RESTART` (1 cycle): `NEW_PIECE`, spawn check, -> `ST_PLAYING` |
 | `Row_check` | FSM `IDLE / CHECKING_ROW / WAIT_ROW_REMOVAL`. Starts at row 19 after each lock. Complete row: `REMOVE_ROW`, one wait cycle, check the **same** row again. Otherwise move up one row; after row 0, back to `IDLE`. Duration: 20 cycles + 2 per removed row |
 | `random_generator` (`Random_Shape`) | free-running LFSR; `random_piece` is sampled when `NEW_PIECE` is issued |
 
@@ -158,6 +159,7 @@ Reset state: `ST_PLAYING`, all pulses `'0'`, `NEW_PIECE_TYPE = PIECE_T`, row che
 | `NEW_PIECE_TYPE` | in | `piece_type` | 43 | Controller |
 | `ROW_INDEX` | in | `integer range 0 to 19` | 5 | Controller |
 | `CAN_MOVE_LEFT`, `CAN_MOVE_RIGHT`, `CAN_MOVE_DOWN`, `CAN_ROTATE` | out | `std_logic` | 1 each | Controller, combinational |
+| `PIECE_OVERLAPS` | out | `std_logic` | 1 | Controller (spawn check), combinational |
 | `ROW_IS_COMPLETE` | out | `std_logic` | 1 | Controller, combinational on `ROW_INDEX` |
 | `QUERY_CELL` | in | `block_pos_type` | 9 | View |
 | `CELL_CONTENT` | out | `board_cell_type` | 8 | View, combinational on `QUERY_CELL` |
@@ -168,7 +170,7 @@ Reset state: `ST_PLAYING`, all pulses `'0'`, `NEW_PIECE_TYPE = PIECE_T`, row che
 | `FallingPiece_RTL` | `falling_piece : piece_type` registers. Never stored in the board before `MERGE`. `NEW_PIECE` loads `Spawn_position(NEW_PIECE_TYPE)`, else `next_falling_piece`. Reset loads `Spawn_position(PIECE_SQUARE)` |
 | `NextFallingPiece` (comb.) | priority `MOVE_DOWN` > `ROTATE` > `MOVE_LEFT` > `MOVE_RIGHT`; computed in a wider range and applied only if the whole piece stays inside the board; the square never rotates |
 | `RotatedBlocks` (comb.) | clockwise about block 0: `col' = pc - (row - pr)`, `row' = pr + (col - pc)` |
-| `CanMove_Signals` (comb.) | per block: wall / floor, or the neighbouring cell filled -> flag `'0'`. `CAN_ROTATE`: every rotated block inside the board and on an empty cell; always `'0'` for the square |
+| `CanMove_Signals` (comb.) | per block: wall / floor, or the neighbouring cell filled -> flag `'0'`. `CAN_ROTATE`: every rotated block inside the board and on an empty cell; always `'0'` for the square. `PIECE_OVERLAPS`: `'1'` when a block of the falling piece is on a filled board cell (only a spawn onto the stack can cause it) |
 | `AffectedByMerge` (comb.) | 10 x 20 mask of the falling piece's cells |
 | `RowCheck` (comb.) | AND of `filled` across row `ROW_INDEX` |
 | `CellQuery` (comb.) | `board.cells(QUERY_CELL)` (200:1 mux), replaced by `filled = '1'` and the falling piece's shape when one of its 4 blocks is at `QUERY_CELL` |

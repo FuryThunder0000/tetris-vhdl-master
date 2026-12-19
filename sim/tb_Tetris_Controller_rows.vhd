@@ -69,7 +69,7 @@ begin
 			CLOCK => clock, RESET_N => reset_n, TIME_10MS => time_10ms,
 			BUTTON_LEFT => '0', BUTTON_RIGHT => '0', BUTTON_DOWN => '0', BUTTON_ROTATE => '0',
 			CAN_MOVE_LEFT => '0', CAN_MOVE_RIGHT => '0',
-			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => '0',
+			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => '0', PIECE_OVERLAPS => '0',
 			ROW_IS_COMPLETE => row_is_complete,
 			CLEAR => clear, MOVE_DOWN => move_down, MOVE_LEFT => move_left,
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,

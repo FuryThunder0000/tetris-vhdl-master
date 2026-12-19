@@ -19,6 +19,7 @@ entity Tetris_Controller is
 		CAN_MOVE_RIGHT  : in  std_logic;
 		CAN_MOVE_DOWN   : in  std_logic;
 		CAN_ROTATE      : in  std_logic;
+		PIECE_OVERLAPS  : in  std_logic;  -- read only in the spawn check
 		ROW_IS_COMPLETE : in  std_logic;
 		CLEAR           : out std_logic;
 		MOVE_DOWN       : out std_logic;
@@ -142,9 +143,12 @@ begin
 	--                 (MERGE + NEW_PIECE + row check). On move_time: rotate,
 	--                 left or right, each only if the CAN_* flag allows it.
 	--                 On the first tick after a spawn (once the row check is
-	--                 idle), CAN_MOVE_DOWN = '0' means the spawn is blocked:
-	--                 game over. The new piece neither falls nor moves
-	--                 before that check (at most one tick, 10 ms).
+	--                 idle), the spawn is blocked if the new piece cannot
+	--                 fall (CAN_MOVE_DOWN = '0') or sits on filled cells
+	--                 (PIECE_OVERLAPS = '1'): game over. The new piece
+	--                 neither falls nor moves before that check (at most one
+	--                 tick, 10 ms). PIECE_OVERLAPS is read only here: a fall,
+	--                 move or rotation never ends the game.
 	--   ST_GAME_OVER: no gravity, no moves; the board stays on screen. A new
 	--                 press of any button (rising edge, so a button still held
 	--                 from the game does not count) issues CLEAR.
@@ -187,7 +191,7 @@ begin
 					if (spawn_check = '1') then
 						if (TIME_10MS = '1' and row_check_state = IDLE) then
 							spawn_check <= '0';
-							if (CAN_MOVE_DOWN = '0') then
+							if (CAN_MOVE_DOWN = '0' or PIECE_OVERLAPS = '1') then
 								game_state <= ST_GAME_OVER;
 							end if;
 						end if;

@@ -17,6 +17,9 @@ use work.tetris_package.all;
 -- Step 5: fall period (50 ticks, 10 with BUTTON_DOWN, and a quick switch to
 --         the fast speed), move period (10 ticks) also while BUTTON_DOWN is
 --         held, CAN_* gating, rotate > left > right priority, lock sequence.
+-- Spawn overlap: PIECE_OVERLAPS = '1' during play changes nothing (falls go
+--         on, no game over); PIECE_OVERLAPS = '1' at the spawn check of a
+--         new piece that could still fall ends the game, and nothing moves.
 
 entity tb_Tetris_Controller is
 end entity;
@@ -36,6 +39,7 @@ architecture Sim of tb_Tetris_Controller is
 	signal can_move_right  : std_logic := '0';
 	signal can_move_down   : std_logic := '1';
 	signal can_rotate      : std_logic := '0';
+	signal piece_overlaps  : std_logic := '0';
 	signal row_is_complete : std_logic := '0';
 	signal clear           : std_logic;
 	signal move_down       : std_logic;
@@ -50,6 +54,7 @@ architecture Sim of tb_Tetris_Controller is
 	signal game_over       : std_logic;
 	signal running         : boolean := true;
 	signal cycle           : natural := 0;
+	signal game_over_ok    : boolean := false;   -- set by the spawn-overlap test
 begin
 
 	clock <= not clock after CLK_PERIOD/2 when running;
@@ -75,7 +80,7 @@ begin
 			BUTTON_LEFT => button_left, BUTTON_RIGHT => button_right,
 			BUTTON_DOWN => button_down, BUTTON_ROTATE => button_rotate,
 			CAN_MOVE_LEFT => can_move_left, CAN_MOVE_RIGHT => can_move_right,
-			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate,
+			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate, PIECE_OVERLAPS => piece_overlaps,
 			ROW_IS_COMPLETE => row_is_complete,
 			CLEAR => clear, MOVE_DOWN => move_down, MOVE_LEFT => move_left,
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
@@ -102,8 +107,9 @@ begin
 				report "two piece commands in the same cycle" severity error;
 			assert not (prev_cmd and cmds > 0)
 				report "piece commands in two consecutive cycles" severity error;
-			-- Every spawn in this testbench gets CAN_MOVE_DOWN = '1' in time.
-			assert game_over = '0'
+			-- Every spawn in this testbench gets CAN_MOVE_DOWN = '1' in time,
+			-- and PIECE_OVERLAPS = '0' except in the spawn-overlap test.
+			assert game_over = '0' or game_over_ok
 				report "unexpected game over" severity error;
 			prev_cmd := cmds > 0;
 		end if;
@@ -315,6 +321,36 @@ begin
 				Fail(shape_type'image(sh) & " spawned only " & integer'image(shape_count(sh)) & " times in 700");
 			end if;
 		end loop;
+
+		-- Spawn overlap. From reset (no spawn check pending), BUTTON_DOWN
+		-- held: a fall every 10 ticks.
+		wait until falling_edge(clock);
+		reset_n        <= '0';
+		can_move_down  <= '1';
+		piece_overlaps <= '0';
+		wait for 3 * CLK_PERIOD;
+		wait until falling_edge(clock);
+		reset_n <= '1';
+		-- a) PIECE_OVERLAPS = '1' while the piece falls: ignored.
+		piece_overlaps <= '1';
+		Count(move_down, 100 * TICK, n);
+		if n /= 10 then
+			Fail(integer'image(n) & " MOVE_DOWN in 100 ticks with PIECE_OVERLAPS = '1' during play, expected 10");
+		end if;
+		-- b) Lock; the new piece could fall but overlaps: game over at its
+		--    spawn check.
+		piece_overlaps <= '0';
+		can_move_down  <= '0';
+		Next_pulse(merge, 20 * TICK, "MERGE (spawn overlap test)", t0);
+		game_over_ok   <= true;
+		can_move_down  <= '1';
+		piece_overlaps <= '1';
+		Next_pulse(game_over, 20 * TICK, "GAME_OVER for an overlapping spawn", t1);
+		Count(move_down, 30 * TICK, n);
+		if n /= 0 or game_over /= '1' then
+			Fail("after an overlapping spawn: " & integer'image(n)
+				& " MOVE_DOWN and GAME_OVER=" & std_logic'image(game_over) & ", expected 0 and '1'");
+		end if;
 
 		running <= false;
 		if errors = 0 then

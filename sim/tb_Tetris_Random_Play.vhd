@@ -20,21 +20,23 @@ use work.tb_tetris_model.all;
 --   * the row check has finished before the next fall: no complete row is
 --     left when MOVE_DOWN or MERGE comes;
 --   * GAME_OVER rises only on a blocked spawn (the new piece, not moved
---     yet, cannot fall), and a blocked spawn is never missed: a piece is
---     never locked with no command since it spawned, and its first command
---     is never a move or rotation out of a position where it cannot fall;
+--     yet, cannot fall or sits on filled cells), and a blocked spawn is
+--     never missed: a piece is never locked with no command since it
+--     spawned, and its first command is never a move or rotation out of a
+--     blocked spawn position;
 --   * nothing happens during game over; CLEAR comes only on the cycle that
 --     ends it and is followed by NEW_PIECE on the next cycle;
 -- and, between clock edges:
---   * the four CAN_* flags match the model on every cycle;
+--   * the four CAN_* flags and PIECE_OVERLAPS match the model on every
+--     cycle;
 --   * all 200 cells (CELL_CONTENT through QUERY_CELL) match the model after
 --     every MERGE, REMOVE_ROW and CLEAR.
 -- Coverage (games, pieces, rows, multi-row clears, rotations, every shape)
 -- is reported and checked at the end.
 --
--- Known limitation from Step 11 (rule = the task's CAN_MOVE_DOWN test): a
--- spawn that overlaps the stack but can still fall is not game over. Such
--- spawns are counted and reported, not failed.
+-- A spawn that overlaps the stack but could still fall is game over too
+-- (PIECE_OVERLAPS, read only in the spawn check). Such spawns are counted
+-- and reported; the checks above make sure each one ends the game.
 
 entity tb_Tetris_Random_Play is
 	generic
@@ -60,6 +62,7 @@ architecture Sim of tb_Tetris_Random_Play is
 	signal can_move_right  : std_logic;
 	signal can_move_down   : std_logic;
 	signal can_rotate      : std_logic;
+	signal piece_overlaps  : std_logic;
 	signal row_is_complete : std_logic;
 	signal clear           : std_logic;
 	signal move_down       : std_logic;
@@ -103,7 +106,7 @@ begin
 			BUTTON_LEFT => button_left, BUTTON_RIGHT => button_right,
 			BUTTON_DOWN => button_down, BUTTON_ROTATE => button_rotate,
 			CAN_MOVE_LEFT => can_move_left, CAN_MOVE_RIGHT => can_move_right,
-			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate,
+			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate, PIECE_OVERLAPS => piece_overlaps,
 			ROW_IS_COMPLETE => row_is_complete,
 			CLEAR => clear, MOVE_DOWN => move_down, MOVE_LEFT => move_left,
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
@@ -120,7 +123,7 @@ begin
 			REMOVE_ROW => remove_row, NEW_PIECE => new_piece,
 			NEW_PIECE_TYPE => new_piece_type, ROW_INDEX => row_index,
 			CAN_MOVE_LEFT => can_move_left, CAN_MOVE_RIGHT => can_move_right,
-			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate,
+			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate, PIECE_OVERLAPS => piece_overlaps,
 			ROW_IS_COMPLETE => row_is_complete,
 			QUERY_CELL => query_cell, CELL_CONTENT => cell_content
 		);
@@ -426,10 +429,11 @@ begin
 				end if;
 			end if;
 			-- First command of a new piece: it comes after the spawn check, on
-			-- the same board, so the piece must be able to fall (otherwise the
-			-- check missed a blocked spawn and the piece escapes sideways).
-			if cmds_since_spawn = 0 and (c_ml = '1' or c_mr = '1' or c_rot = '1')
-				and not Can_move(m_board, m_piece, 0, 1) then
+			-- the same board, so the piece must be able to fall and must not
+			-- overlap the stack (otherwise the check missed a blocked spawn and
+			-- the piece escapes sideways or falls through the stack).
+			if cmds_since_spawn = 0 and (c_ml = '1' or c_mr = '1' or c_rot = '1' or c_md = '1')
+				and (not Can_move(m_board, m_piece, 0, 1) or not Fits(m_board, Blocks_of(m_piece))) then
 				Fail("blocked spawn moved instead of game over (missed game over)");
 			end if;
 			if c_rr = '1' and not Row_complete(m_board, c_row) then
@@ -494,15 +498,16 @@ begin
 			if can_move_left /= Bit_of(Can_move(m_board, m_piece, -1, 0))
 				or can_move_right /= Bit_of(Can_move(m_board, m_piece, 1, 0))
 				or can_move_down /= Bit_of(Can_move(m_board, m_piece, 0, 1))
-				or can_rotate /= Bit_of(Rotation_allowed(m_board, m_piece)) then
-				Fail("CAN_* flags differ from the model (game " & integer'image(games + 1) & ")");
+				or can_rotate /= Bit_of(Rotation_allowed(m_board, m_piece))
+				or piece_overlaps /= Bit_of(not Fits(m_board, Blocks_of(m_piece))) then
+				Fail("CAN_* / PIECE_OVERLAPS flags differ from the model (game " & integer'image(games + 1) & ")");
 			end if;
 			n_flag_checks := n_flag_checks + 1;
 
 			if game_over = '1' and prev_go = '0' then
 				games := games + 1;
-				if Can_move(m_board, m_piece, 0, 1) then
-					Fail("GAME_OVER although the new piece can fall");
+				if Can_move(m_board, m_piece, 0, 1) and Fits(m_board, Blocks_of(m_piece)) then
+					Fail("GAME_OVER although the new piece can fall and does not overlap");
 				end if;
 				if cmds_since_spawn /= 0 then
 					Fail("GAME_OVER for a piece that already moved (" & integer'image(cmds_since_spawn)
@@ -532,7 +537,7 @@ begin
 				Fail("shape " & shape_type'image(s) & " never spawned");
 			end if;
 		end loop;
-		report "spawns overlapping the stack that could still fall (known limitation): "
+		report "spawns overlapping the stack that could still fall (game over): "
 			& integer'image(overlap_spawns) severity note;
 
 		if games < GAMES_TO_PLAY then Fail("only " & integer'image(games) & " games finished"); end if;

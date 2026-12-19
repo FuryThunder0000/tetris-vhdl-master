@@ -90,6 +90,7 @@ architecture RTL of Tetris_DE2_70 is
 	signal can_move_right     : std_logic;
 	signal can_move_down      : std_logic;
 	signal can_rotate         : std_logic;
+	signal piece_overlaps     : std_logic;
 	signal row_index          : integer range 0 to (BOARD_ROWS-1);
 	signal row_is_complete    : std_logic;
 	signal clear              : std_logic;
@@ -310,6 +311,7 @@ begin
 			CAN_MOVE_RIGHT  => can_move_right,
 			CAN_MOVE_DOWN   => can_move_down,
 			CAN_ROTATE      => can_rotate,
+			PIECE_OVERLAPS  => piece_overlaps,
 			ROW_INDEX       => row_index,
 			ROW_IS_COMPLETE => row_is_complete,
 			CLEAR           => clear,
@@ -342,6 +344,7 @@ begin
 			CAN_MOVE_RIGHT  => can_move_right,
 			CAN_MOVE_DOWN   => can_move_down,
 			CAN_ROTATE      => can_rotate,
+			PIECE_OVERLAPS  => piece_overlaps,
 			ROW_INDEX       => row_index,
 			ROW_IS_COMPLETE => row_is_complete,
 			QUERY_CELL      => query_cell,

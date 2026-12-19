@@ -5,14 +5,17 @@ use work.tetris_package.all;
 
 -- Self-checking testbench for the board registers of Tetris_Datapath
 -- (Step 3 / task 6): CLEAR, MERGE, REMOVE_ROW, RowCheck (ROW_IS_COMPLETE)
--- and CellQuery (QUERY_CELL -> CELL_CONTENT).
+-- and CellQuery (QUERY_CELL -> CELL_CONTENT), plus PIECE_OVERLAPS (a block
+-- of the falling piece on a filled board cell).
 --
 -- The testbench drives the Datapath's command inputs directly, like the
 -- Controller does, and keeps its own model of the board and of the falling
 -- piece. After every command it queries ALL 200 cells and all 20 rows and
 -- compares them with the model:
 --   * CELL_CONTENT = board cell, overridden by the falling piece;
---   * ROW_IS_COMPLETE counts the board only, never the falling piece.
+--   * ROW_IS_COMPLETE counts the board only, never the falling piece;
+--   * PIECE_OVERLAPS = '1' exactly when a block of the falling piece is on
+--     a filled board cell.
 --
 -- Scenario:
 --   1. reset state;
@@ -22,7 +25,10 @@ use work.tetris_package.all;
 --   3. a T and an L stacked on top (rows 16-17);
 --   4. REMOVE_ROW(19) twice (stack shifts down), REMOVE_ROW(17) in the
 --      middle of the stack (rows below 17 must not move);
---   5. CLEAR.
+--   5. CLEAR;
+--   6. PIECE_OVERLAPS: the falling piece merged but left in place (all
+--      blocks on filled cells), moved down one row (some blocks still on
+--      filled cells), then one more row (none).
 
 entity tb_Tetris_Datapath_board is
 end entity;
@@ -46,6 +52,7 @@ architecture Sim of tb_Tetris_Datapath_board is
 	signal can_move_right  : std_logic;
 	signal can_move_down   : std_logic;
 	signal can_rotate      : std_logic;
+	signal piece_overlaps  : std_logic;
 	signal row_is_complete : std_logic;
 	signal query_cell      : block_pos_type := (col => 0, row => 0);
 	signal cell_content    : board_cell_type;
@@ -62,7 +69,7 @@ begin
 			REMOVE_ROW => remove_row, NEW_PIECE => new_piece,
 			NEW_PIECE_TYPE => new_piece_type, ROW_INDEX => row_index,
 			CAN_MOVE_LEFT => can_move_left, CAN_MOVE_RIGHT => can_move_right,
-			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate,
+			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate, PIECE_OVERLAPS => piece_overlaps,
 			ROW_IS_COMPLETE => row_is_complete,
 			QUERY_CELL => query_cell, CELL_CONTENT => cell_content
 		);
@@ -72,6 +79,7 @@ begin
 		variable m_piece : piece_type;
 		variable errors  : natural := 0;
 		variable checks  : natural := 0;
+		variable overlaps_seen : natural := 0;   -- checks with PIECE_OVERLAPS expected '1'
 
 		procedure Fail(msg : string) is
 		begin
@@ -141,6 +149,21 @@ begin
 						& std_logic'image(row_is_complete) & ", expected " & std_logic'image(exp.filled));
 				end if;
 			end loop;
+
+			exp.filled := '0';
+			for i in 0 to BLOCKS_PER_PIECE-1 loop
+				if m_board(m_piece.blocks(i).col, m_piece.blocks(i).row).filled = '1' then
+					exp.filled := '1';
+				end if;
+			end loop;
+			checks := checks + 1;
+			if exp.filled = '1' then
+				overlaps_seen := overlaps_seen + 1;
+			end if;
+			if piece_overlaps /= exp.filled then
+				Fail(tag & ": PIECE_OVERLAPS=" & std_logic'image(piece_overlaps)
+					& ", expected " & std_logic'image(exp.filled));
+			end if;
 		end procedure;
 
 		-- ---- Commands (one-cycle pulses) ------------------------------------
@@ -239,6 +262,18 @@ begin
 			end loop;
 		end procedure;
 
+		-- One MOVE_DOWN with no check (the Datapath only refuses moves that
+		-- leave the board).
+		procedure Down_once is
+		begin
+			move_down <= '1';
+			Next_cycle;
+			move_down <= '0';
+			for i in 0 to BLOCKS_PER_PIECE-1 loop
+				m_piece.blocks(i).row := m_piece.blocks(i).row + 1;
+			end loop;
+		end procedure;
+
 		procedure Remove(r : natural) is
 		begin
 			for c in 0 to BOARD_COLUMNS-1 loop
@@ -310,6 +345,17 @@ begin
 		-- 5. Clear.
 		Clear_board;
 		Check_board("CLEAR");
+
+		-- 6. PIECE_OVERLAPS.
+		Merge_only;
+		Check_board("piece merged, still in place (overlaps)");
+		Down_once;
+		Check_board("piece one row down (still overlaps)");
+		Down_once;
+		Check_board("piece two rows down (free)");
+		if overlaps_seen < 3 then
+			Fail("PIECE_OVERLAPS = '1' expected in at least 3 checks, got " & integer'image(overlaps_seen));
+		end if;
 
 		running <= false;
 		if errors = 0 then

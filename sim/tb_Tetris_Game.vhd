@@ -33,6 +33,7 @@ architecture Sim of tb_Tetris_Game is
 	signal can_move_right  : std_logic;
 	signal can_move_down   : std_logic;
 	signal can_rotate      : std_logic;
+	signal piece_overlaps  : std_logic;
 	signal row_is_complete : std_logic;
 	signal clear           : std_logic;
 	signal move_down       : std_logic;
@@ -72,7 +73,7 @@ begin
 			BUTTON_LEFT => button_left, BUTTON_RIGHT => button_right,
 			BUTTON_DOWN => button_down, BUTTON_ROTATE => button_rotate,
 			CAN_MOVE_LEFT => can_move_left, CAN_MOVE_RIGHT => can_move_right,
-			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate,
+			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate, PIECE_OVERLAPS => piece_overlaps,
 			ROW_IS_COMPLETE => row_is_complete,
 			CLEAR => clear, MOVE_DOWN => move_down, MOVE_LEFT => move_left,
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
@@ -89,7 +90,7 @@ begin
 			REMOVE_ROW => remove_row, NEW_PIECE => new_piece,
 			NEW_PIECE_TYPE => new_piece_type, ROW_INDEX => row_index,
 			CAN_MOVE_LEFT => can_move_left, CAN_MOVE_RIGHT => can_move_right,
-			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate,
+			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate, PIECE_OVERLAPS => piece_overlaps,
 			ROW_IS_COMPLETE => row_is_complete,
 			QUERY_CELL => query_cell, CELL_CONTENT => cell_content
 		);

@@ -447,6 +447,37 @@ No new game features from here on: this step reviews, tests and documents.
   after it, game over. Block diagram: `docs/img/block_diagram.png`.
 - Not done yet: the board test itself (task 33). The board is not connected.
 
+## Step 12b: game over when a new piece spawns on the stack
+
+Found on the board: near the end of a game the new piece was drawn over existing
+blocks. A piece spawned partly inside the stack could also go on falling, then wrote
+over those blocks when it locked (the Step 11 limitation).
+
+- Datapath: new output `PIECE_OVERLAPS`, `'1'` when a block of the falling piece is on
+  a filled board cell. Computed in `CanMove_Signals` with the `CAN_*` flags.
+- Controller: new input `PIECE_OVERLAPS`, read only in the spawn check. The spawn is
+  blocked if `CAN_MOVE_DOWN = '0'` or `PIECE_OVERLAPS = '1'`. A fall, move or rotation
+  never ends the game, whatever the flag says.
+- Top level: `PIECE_OVERLAPS` wired from the Datapath to the Controller.
+- Unchanged: the screen still draws the falling piece over the board, so at game over
+  the new piece is shown on top of the stack.
+- Testbenches:
+  - `tb_Tetris_Controller`: `PIECE_OVERLAPS = '1'` during play changes nothing (10
+    falls in 100 ticks, no game over); `PIECE_OVERLAPS = '1'` at the spawn check of a
+    piece that could fall gives game over, and nothing moves afterwards. With the
+    Step 12 Controller this test fails.
+  - `tb_Tetris_Datapath_board`: `PIECE_OVERLAPS` compared with the model after every
+    command, plus a piece merged in place, then moved down one row (still
+    overlapping) and two rows (free).
+  - `tb_Tetris_Random_Play`: `PIECE_OVERLAPS` compared with the model on every cycle;
+    a spawn that overlaps the stack must end the game (no command, no lock); game
+    over only on a spawn that cannot fall or overlaps.
+  - The other testbenches only connect the new port.
+- All 12 regression testbenches pass.
+- Quartus 13.0 SP1: compiles with no error; 5,724 LEs (was 5,679); worst setup slack
+  5.446 ns, hold 0.391 ns (slow model); only the known "power up to High" critical
+  warnings.
+
 ## Open questions (waiting for answers)
 
 None at the moment.

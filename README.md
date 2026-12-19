@@ -131,7 +131,8 @@ The original MVC structure, entity names and signal names are kept. What changed
 - **Spawn position:** the first piece after reset now spawns at the normal place, not in
   the top-left corner.
 - **Game over and restart:** the Controller has a game state machine.
-  - A blocked spawn ends the game, and the border turns white.
+  - A blocked spawn ends the game, and the border turns white. A spawn is blocked when
+    the new piece cannot fall or lands on existing blocks.
   - Any KEY clears the board and starts a new game. The original never cleared the board.
 - **Timers:**
   - Sideways moves repeat every 100 ms instead of 200 ms.
