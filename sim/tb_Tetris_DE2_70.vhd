@@ -24,6 +24,10 @@ use std.env.all;
 --      frame is the game screen (red outline at x = 8 from y = 8 to 408,
 --      red preview outline at x = 240 from y = 32 to 112, black at x = 0
 --      and x = 400).
+--   7. Gamepad, end to end (Step 13): SW15 is up and a 74HC165 model hangs
+--      on the GAMEPAD_* pins; its Start button (D1) is pressed during the
+--      second frame, so the game screen shows PAUSE: the left stroke of the
+--      P is white at x = 240, y = 328 to 341.
 
 entity tb_Tetris_DE2_70 is
 end entity;
@@ -37,7 +41,12 @@ architecture Sim of tb_Tetris_DE2_70 is
 
 	signal clock_50    : std_logic := '0';
 	signal key         : std_logic_vector(3 downto 0) := "1111";
-	signal sw          : std_logic_vector(17 downto 0) := (17 => '1', 16 => '1', others => '0');
+	signal sw          : std_logic_vector(17 downto 0) := (17 => '1', 16 => '1', 15 => '1', others => '0');
+	signal pad_pins    : std_logic_vector(7 downto 0) := (others => '0');   -- 74HC165 D7..D0
+	signal pad_data    : std_logic;
+	signal pad_clk     : std_logic;
+	signal pad_load_n  : std_logic;
+	signal pause_seen  : natural := 0;    -- white PAUSE pixels seen at the DAC output
 	signal vga_r       : std_logic_vector(9 downto 0);
 	signal vga_g       : std_logic_vector(9 downto 0);
 	signal vga_b       : std_logic_vector(9 downto 0);
@@ -83,11 +92,14 @@ begin
 	dut : entity work.Tetris_DE2_70
 		port map (
 			CLOCK_50 => clock_50, KEY => key, SW => sw,
-			GAMEPAD_DATA => '0', GAMEPAD_CLK => open, GAMEPAD_LOAD_N => open,
+			GAMEPAD_DATA => pad_data, GAMEPAD_CLK => pad_clk, GAMEPAD_LOAD_N => pad_load_n,
 			VGA_R => vga_r, VGA_G => vga_g, VGA_B => vga_b,
 			VGA_HS => vga_hs, VGA_VS => vga_vs, VGA_CLK => vga_clk,
 			VGA_BLANK_N => vga_blank_n, VGA_SYNC_N => vga_sync_n
 		);
+
+	gamepad : entity work.hc165_model
+		port map (D => pad_pins, SH_LD => pad_load_n, CP => pad_clk, Q7 => pad_data);
 
 	-- ADV7123: latch on the rising edge, output one clock later.
 	dac : process(vga_clk)
@@ -218,6 +230,9 @@ begin
 						Fail(integer'image(act_lines) & " visible lines in a frame");
 					end if;
 					frames := frames + 1;
+					if frames = 1 then
+						pad_pins(1) <= '1';   -- Start / Pause pressed (and kept)
+					end if;
 					if frames = 2 then
 						sw(16) <= '0';   -- game screen from the next frame on
 					end if;
@@ -236,15 +251,16 @@ begin
 		end loop;
 
 		running <= false;
-		if errors.Value = 0 and lines_checked >= 960 and v_back_checked >= 2 and pattern_seen > 2000 and game_seen > 1000 then
+		if errors.Value = 0 and lines_checked >= 960 and v_back_checked >= 2 and pattern_seen > 2000 and game_seen > 1000 and pause_seen = 14 then
 			report "tb_Tetris_DE2_70: PASS (" & integer'image(frames) & " frames, "
 				& integer'image(lines_checked) & " lines measured at the connector, "
 				& integer'image(pattern_seen) & " pattern pixels and " & integer'image(game_seen)
-				& " game-screen pixels checked at the DAC output)" severity note;
+				& " game-screen pixels checked at the DAC output, PAUSE shown by the gamepad's Start)" severity note;
 		else
 			report "tb_Tetris_DE2_70: FAIL with " & integer'image(errors.Value) & " errors, "
 				& integer'image(lines_checked) & " lines measured, "
-				& integer'image(pattern_seen) & " pattern pixels" severity failure;
+				& integer'image(pattern_seen) & " pattern pixels, "
+				& integer'image(pause_seen) & " PAUSE pixels (expected 14)" severity failure;
 		end if;
 		finish;
 	end process;
@@ -276,6 +292,10 @@ begin
 						Fail("game screen: preview outline pixel (240," & integer'image(y) & ") is not red at the DAC output");
 					end if;
 					g_seen := g_seen + 1;
+				elsif x = 240 and y >= 328 and y <= 341 then
+					if dac_out(30 downto 1) = WHITE then
+						pause_seen <= pause_seen + 1;
+					end if;
 				elsif x = 0 or x = 400 then
 					if dac_out(30 downto 1) /= BLACK then
 						Fail("game screen: pixel (" & integer'image(x) & "," & integer'image(y) & ") is not black");

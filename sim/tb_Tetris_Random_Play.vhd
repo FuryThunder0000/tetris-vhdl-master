@@ -30,6 +30,10 @@ use work.tb_tetris_model.all;
 --     until then; SCORE equals the model's score (100 / 300 / 500 / 800
 --     per lock for 1 / 2 / 3 / 4 rows), checked at every lock and when a
 --     game ends, and is 0 again after each restart;
+--   * Step 13, with GAMEPAD = true: a NEW_PIECE with neither MERGE nor
+--     restart is a hold: at most one per piece, it spawns the held piece
+--     (preview unchanged) or, the first time, the previewed one; HOLD_PIECE
+--     and HOLD_VALID follow the model; no command comes during a pause;
 -- and, between clock edges:
 --   * the four CAN_* flags and PIECE_OVERLAPS match the model on every
 --     cycle;
@@ -37,6 +41,9 @@ use work.tb_tetris_model.all;
 --     every MERGE, REMOVE_ROW and CLEAR.
 -- Coverage (games, pieces, rows, multi-row clears, rotations, every shape)
 -- is reported and checked at the end.
+--
+-- The regression runs it twice: with the KEY buttons, and with
+-- GAMEPAD = true (moves through Auto_Repeat, plus hold, drop and pause).
 --
 -- A spawn that overlaps the stack but could still fall is game over too
 -- (PIECE_OVERLAPS, read only in the spawn check). Such spawns are counted
@@ -46,6 +53,7 @@ entity tb_Tetris_Random_Play is
 	generic
 	(
 		GAMES_TO_PLAY : positive := 100;  -- games to finish (game over) before stopping
+		GAMEPAD       : boolean  := false;
 		SEED1 : positive := 7;
 		SEED2 : positive := 1234
 	);
@@ -62,6 +70,15 @@ architecture Sim of tb_Tetris_Random_Play is
 	signal button_right    : std_logic := '0';
 	signal button_down     : std_logic := '0';
 	signal button_rotate   : std_logic := '0';
+	signal button_drop     : std_logic := '0';
+	signal button_hold     : std_logic := '0';
+	signal button_start    : std_logic := '0';
+	signal gamepad_on      : std_logic := '0';
+	signal repeat_left     : std_logic := '0';
+	signal repeat_right    : std_logic := '0';
+	signal paused          : std_logic;
+	signal hold_piece      : piece_type;
+	signal hold_valid      : std_logic;
 	signal can_move_left   : std_logic;
 	signal can_move_right  : std_logic;
 	signal can_move_down   : std_logic;
@@ -106,11 +123,27 @@ begin
 		end if;
 	end process;
 
+	pad : if GAMEPAD generate
+		signal held_right : std_logic;
+	begin
+		gamepad_on <= '1';
+		held_right <= button_right and not button_left;     -- as in Input_Unit
+		left_repeat : entity work.Auto_Repeat
+			port map (CLOCK => clock, RESET_N => reset_n, TIME_10MS => time_10ms,
+			          HELD => button_left, PULSE => repeat_left);
+		right_repeat : entity work.Auto_Repeat
+			port map (CLOCK => clock, RESET_N => reset_n, TIME_10MS => time_10ms,
+			          HELD => held_right, PULSE => repeat_right);
+	end generate;
+
 	controller : entity work.Tetris_Controller
 		port map (
 			CLOCK => clock, RESET_N => reset_n, TIME_10MS => time_10ms,
 			BUTTON_LEFT => button_left, BUTTON_RIGHT => button_right,
 			BUTTON_DOWN => button_down, BUTTON_ROTATE => button_rotate,
+			GAMEPAD_ON => gamepad_on, REPEAT_LEFT => repeat_left, REPEAT_RIGHT => repeat_right,
+			BUTTON_DROP => button_drop, BUTTON_HOLD => button_hold, BUTTON_START => button_start,
+			PAUSED => paused, HOLD_PIECE => hold_piece, HOLD_VALID => hold_valid,
 			CAN_MOVE_LEFT => can_move_left, CAN_MOVE_RIGHT => can_move_right,
 			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate, PIECE_OVERLAPS => piece_overlaps,
 			ROW_IS_COMPLETE => row_is_complete,
@@ -166,6 +199,7 @@ begin
 		procedure Release_all is
 		begin
 			button_left <= '0'; button_right <= '0'; button_down <= '0'; button_rotate <= '0';
+			button_drop <= '0'; button_hold <= '0'; button_start <= '0';
 		end procedure;
 
 		procedure Hold_ticks(n : natural) is
@@ -300,10 +334,24 @@ begin
 					button_right  <= Chance(0.25);
 					button_down   <= Chance(0.40);
 					button_rotate <= Chance(0.30);
+					if GAMEPAD then
+						button_drop  <= Chance(0.10);
+						button_hold  <= Chance(0.30);
+						button_start <= Chance(0.15);
+					end if;
 					Hold_ticks(1 + Random(30));
 				end loop;
 				Release_all;
+				Hold_ticks(1);
+				if paused = '1' then
+					button_start <= '1'; Hold_ticks(2); button_start <= '0';
+				end if;
 			else
+				if GAMEPAD and Random(4) = 0 then
+					button_hold <= '1'; Hold_ticks(2); button_hold <= '0';
+					Hold_ticks(4);
+					next when game_over = '1';
+				end if;
 				Plan(model_board_s, model_piece_s, best_k, best_dx);
 				Press_rotate(best_k);
 				if best_dx < 0 then
@@ -312,10 +360,15 @@ begin
 					Press_for(button_right, move_right, best_dx);
 				end if;
 				if new_piece = '0' and game_over = '0' then
-					button_down <= '1';
+					if GAMEPAD and Random(2) = 0 then
+						button_drop <= '1';
+					else
+						button_down <= '1';
+					end if;
 					wait until (rising_edge(clock) and (new_piece = '1' or game_over = '1')) or not running
 						for 2000 * TICK * CLK_PERIOD;
 					button_down <= '0';
+					button_drop <= '0';
 				end if;
 			end if;
 		end loop;
@@ -336,6 +389,15 @@ begin
 		variable c_type          : piece_type;
 		variable c_row           : natural;
 		variable last_next       : piece_type := PIECE_T;   -- NEXT_PIECE_TYPE at the previous edge
+		variable c_paused        : std_logic;
+		variable is_hold         : boolean;
+		variable m_current       : piece_type := PIECE_SQUARE;   -- the falling piece's constant
+		variable m_held          : piece_type := PIECE_SQUARE;
+		variable m_held_valid    : boolean := false;
+		variable m_hold_used     : boolean := false;
+		variable holds, swaps, pauses, drops : natural := 0;
+		variable last_paused     : std_logic := '0';
+		variable last_md, md2    : std_logic := '0';   -- MOVE_DOWN 1 and 2 cycles ago
 		variable m_score         : natural := 0;           -- model score, locks before the current one
 		variable max_score       : natural := 0;
 		variable score_checks    : natural := 0;
@@ -414,8 +476,34 @@ begin
 			c_rot   := rotate; c_merge := merge;   c_rr := remove_row; c_np := new_piece;
 			c_type  := new_piece_type; c_row := row_index; c_go := game_over;
 
+			c_paused := paused;
+			is_hold  := c_np = '1' and c_merge = '0' and prev_clear = '0';
+
+			-- Step 13: holds and pauses.
+			if is_hold then
+				if m_hold_used then Fail("second hold of the same piece"); end if;
+				holds := holds + 1;
+				if m_held_valid then
+					swaps := swaps + 1;
+					if c_type /= m_held then
+						Fail("hold spawned " & shape_type'image(c_type.shape) & ", the held piece is "
+							& shape_type'image(m_held.shape));
+					end if;
+					if next_piece_type /= last_next then Fail("a swap changed the preview"); end if;
+				end if;
+			end if;
+			if c_paused = '1' then
+				if last_paused = '0' then pauses := pauses + 1; end if;
+				if (c_md or c_ml or c_mr or c_rot or c_merge or c_np or c_clear) = '1' then
+					Fail("command issued during a pause");
+				end if;
+			end if;
+			last_paused := c_paused;
+			if c_md = '1' and md2 = '1' and last_md = '0' then drops := drops + 1; end if;  -- two rows in 2 cycles
+			md2 := last_md;  last_md := c_md;
+
 			-- Step 14: the spawned piece is the one the preview showed.
-			if c_np = '1' and cycles > 1 and c_type /= last_next then
+			if c_np = '1' and cycles > 1 and not (is_hold and m_held_valid) and c_type /= last_next then
 				Fail("NEW_PIECE spawned " & shape_type'image(c_type.shape) & " but the preview showed "
 					& shape_type'image(last_next.shape));
 			end if;
@@ -441,7 +529,7 @@ begin
 			if prev_clear = '1' and c_np = '0' then
 				Fail("no NEW_PIECE on the cycle after CLEAR");
 			end if;
-			if c_np = '1' and c_merge = '0' and prev_clear = '0' then
+			if is_hold and not GAMEPAD then
 				Fail("NEW_PIECE without MERGE or restart");
 			end if;
 
@@ -497,7 +585,7 @@ begin
 				-- NEW_PIECE, so the design's score must include them now.
 				if prev_clear = '1' then
 					m_score := 0;          -- restart: the score resets on this same edge
-				else
+				elsif not is_hold then
 					m_score := m_score + Lock_points(rows_this_lock);
 					if Score_value(score_digits) /= m_score then
 						Fail("score " & integer'image(Score_value(score_digits)) & ", model "
@@ -506,11 +594,18 @@ begin
 					score_checks := score_checks + 1;
 					if m_score > max_score then max_score := m_score; end if;
 				end if;
+				if is_hold then
+					m_held := m_current;  m_held_valid := true;  m_hold_used := true;
+				else
+					m_hold_used := false;
+					if prev_clear = '1' then m_held_valid := false; end if;
+				end if;
+				m_current := c_type;
 				m_piece := Spawn_position(c_type);
 				m_spawned := m_piece;
 				spawn_cycle := cycles;
 				cmds_since_spawn := 0;
-				rows_this_lock := 0;
+				if not is_hold then rows_this_lock := 0; end if;
 				pieces := pieces + 1;
 				shapes(c_type.shape) := shapes(c_type.shape) + 1;
 				-- c_merge applied above: the spawn is checked against the new board
@@ -529,6 +624,10 @@ begin
 			elsif c_mr = '1' then
 				m_piece := To_piece(m_piece.shape, Moved(m_piece, 1, 0));
 				cmds_since_spawn := cmds_since_spawn + 1;  n_right := n_right + 1;
+			end if;
+			-- The Controller updates its held piece with NEW_PIECE, so both agree here.
+			if c_np = '1' and ((hold_valid = '1') /= m_held_valid or (m_held_valid and hold_piece /= m_held)) then
+				Fail("HOLD_PIECE / HOLD_VALID differ from the model");
 			end if;
 			prev_clear := c_clear;
 			last_c_go  := c_go;
@@ -590,6 +689,11 @@ begin
 		end loop;
 		report integer'image(score_checks) & " score comparisons, best game " & integer'image(max_score)
 			& " points" severity note;
+		if GAMEPAD then
+			report "gamepad: " & integer'image(holds) & " holds (" & integer'image(swaps) & " swaps), "
+				& integer'image(pauses) & " pauses, " & integer'image(drops) & " rows of hard drop" severity note;
+			if swaps = 0 or pauses = 0 or drops = 0 then Fail("hold, pause or drop never exercised"); end if;
+		end if;
 		if max_score = 0 then Fail("the score never moved"); end if;
 		report "spawns overlapping the stack that could still fall (game over): "
 			& integer'image(overlap_spawns) severity note;

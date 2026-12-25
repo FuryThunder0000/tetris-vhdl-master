@@ -23,7 +23,8 @@ use work.vga_package.all;
 -- "SCORE" at (240, 136), six digits at (240, 160); 5 x 7 font at 2x, one
 -- character every 12 px. Frame 0 shows an L and score 123456, frame 1 a
 -- stick and 789000 (every digit drawn once).
--- Step 13: "PAUSE" at (240, 328), only while PAUSED = '1' (frame 0).
+-- Step 13: "HOLD" at (240, 200) and the held-piece box, outline
+-- (240,224)-(320,304): an LR in frame 0, empty in frame 1; "PAUSE" at (240, 328), only while PAUSED = '1' (frame 0).
 -- COLOR is expected exactly one pixel after PIXEL_X / PIXEL_Y.
 -- The first frame is also written to sim/out/tb_Tetris_View.ppm.
 
@@ -46,6 +47,7 @@ architecture Sim of tb_Tetris_View is
 	signal color        : color_type;
 	signal game_over    : std_logic := '0';
 	signal paused       : std_logic := '0';
+	signal hold_valid   : std_logic := '0';
 	signal next_piece   : piece_type := PIECE_L;
 	signal score        : score_type := SCORE_ZERO;
 
@@ -74,7 +76,8 @@ architecture Sim of tb_Tetris_View is
 			when 'S' => return CHAR_S;  when 'C' => return CHAR_C;
 			when 'O' => return CHAR_O;  when 'R' => return CHAR_R;
 			when 'P' => return CHAR_P;  when 'A' => return CHAR_A;
-			when 'U' => return CHAR_U;
+			when 'U' => return CHAR_U;  when 'H' => return CHAR_H;
+			when 'L' => return CHAR_L;  when 'D' => return CHAR_D;
 			when '0' to '9' => return character'pos(c) - character'pos('0');
 			when others => return CHAR_SPACE;
 		end case;
@@ -101,28 +104,45 @@ architecture Sim of tb_Tetris_View is
 		return FONT(Char_code(t(t'low + k)))(sy / 2)(4 - sx / 2) = '1';
 	end function;
 
-	function Panel_color(px : natural; py : natural; border : color_type;
-	                     np : piece_type; sc : score_type; pause : std_logic) return color_type is
+	-- 4 x 4 cell box with its top left corner at (240, y0)
+	function In_box(px : natural; py : natural; y0 : natural) return boolean is
+	begin
+		return px >= 240 and px <= 320 and py >= y0 and py <= y0 + 80;
+	end function;
+
+	function Box_color(px : natural; py : natural; y0 : natural; border : color_type;
+	                   p : piece_type; filled : boolean) return color_type is
 		variable c, r, sx, sy, co, ro : integer;
 	begin
-		if ((px = 240 or px = 320) and py >= 32 and py <= 112)
-			or ((py = 32 or py = 112) and px >= 240 and px <= 320) then
+		if px = 240 or px = 320 or py = y0 or py = y0 + 80 then
 			return border;
 		end if;
-		if px > 240 and px < 320 and py > 32 and py < 112 then
-			c  := (px - 240) / 20;  r  := (py - 32) / 20;
-			sx := (px - 240) mod 20; sy := (py - 32) mod 20;
-			co := 0; ro := 1;
-			if np.shape = SHAPE_STICK then co := 1; ro := 0; end if;
-			if np.shape = SHAPE_SQUARE then co := 1; end if;
-			if sx >= 1 and sy >= 1 then
-				for i in 0 to 3 loop
-					if np.blocks(i).col + co = c and np.blocks(i).row + ro = r then
-						return Lookup_color(np.shape);
-					end if;
-				end loop;
-			end if;
-			return COLOR_BLACK;
+		c  := (px - 240) / 20;  r  := (py - y0) / 20;
+		sx := (px - 240) mod 20; sy := (py - y0) mod 20;
+		co := 0; ro := 1;
+		if p.shape = SHAPE_STICK then co := 1; ro := 0; end if;
+		if p.shape = SHAPE_SQUARE then co := 1; end if;
+		if filled and sx >= 1 and sy >= 1 then
+			for i in 0 to 3 loop
+				if p.blocks(i).col + co = c and p.blocks(i).row + ro = r then
+					return Lookup_color(p.shape);
+				end if;
+			end loop;
+		end if;
+		return COLOR_BLACK;
+	end function;
+
+	function Panel_color(px : natural; py : natural; border : color_type;
+	                     np : piece_type; sc : score_type; pause : std_logic) return color_type is
+	begin
+		if In_box(px, py, 32) then
+			return Box_color(px, py, 32, border, np, true);
+		end if;
+		if In_box(px, py, 224) then                  -- frame 0 (paused) holds an LR
+			return Box_color(px, py, 224, border, PIECE_LR, pause = '1');
+		end if;
+		if Text_lit("HOLD", px, py, 200) then
+			return COLOR_WHITE;
 		end if;
 		if Text_lit("NEXT", px, py, 8) or Text_lit("SCORE", px, py, 136) then
 			return COLOR_WHITE;
@@ -198,7 +218,8 @@ begin
 			CLOCK => clock, RESET_N => reset_n, PIXEL_TICK => pixel_tick,
 			PIXEL_X => x, PIXEL_Y => y, ACTIVE => active,
 			QUERY_CELL => query_cell, CELL_CONTENT => cell_content,
-			GAME_OVER => game_over, PAUSED => paused, NEXT_PIECE => next_piece, SCORE => score, COLOR => color
+			GAME_OVER => game_over, PAUSED => paused, NEXT_PIECE => next_piece, SCORE => score,
+			HOLD_PIECE => PIECE_LR, HOLD_VALID => hold_valid, COLOR => color
 		);
 
 	-- Board model: combinational answer, like the Datapath's CellQuery.
@@ -254,12 +275,14 @@ begin
 			if frame = 0 then
 				game_over  <= '0';
 				paused     <= '1';
+				hold_valid <= '1';
 				border     := COLOR_RED;
 				next_piece <= PIECE_L;
 				score      <= SCORE_A;
 			else
 				game_over  <= '1';
 				paused     <= '0';
+				hold_valid <= '0';
 				border     := COLOR_WHITE;
 				next_piece <= PIECE_STICK;
 				score      <= SCORE_B;

@@ -22,9 +22,13 @@ use work.tb_tetris_model.all;
 --      piece then falls on from the same place; also right after a lock
 --      (spawn check pending); GAMEPAD_ON = '0' resumes.
 --      The fall countdown stops during the pause.
---   4. Game over by hard drops only, with a pause right after every lock
+--   4. Hold: the first hold stores the falling piece and spawns the next
+--      one, the second hold is refused until a lock, then the pieces are
+--      swapped (the preview does not change); a held piece comes back in its
+--      spawn orientation.
+--   5. Game over by hard drops only, with a pause right after every lock
 --      (the blocked spawn must still be seen after the pause); start
---      restarts and does not pause.
+--      restarts and does not pause, and empties the hold box.
 
 entity tb_Tetris_Gamepad is
 end entity;
@@ -37,7 +41,7 @@ architecture Sim of tb_Tetris_Gamepad is
 	signal reset_n         : std_logic := '0';
 	signal time_10ms       : std_logic := '0';
 	signal b_left, b_right, b_down, b_rotate : std_logic := '0';
-	signal b_drop, b_start     : std_logic := '0';
+	signal b_drop, b_start, b_hold : std_logic := '0';
 	signal gamepad_on          : std_logic := '1';
 	signal rep_left, rep_right : std_logic;
 	signal can_move_left, can_move_right, can_move_down, can_rotate, piece_overlaps : std_logic;
@@ -48,6 +52,8 @@ architecture Sim of tb_Tetris_Gamepad is
 	signal next_piece_type : piece_type;
 	signal game_over       : std_logic;
 	signal paused          : std_logic;
+	signal hold_piece      : piece_type;
+	signal hold_valid      : std_logic;
 	signal score_digits    : score_type;
 	signal cell_content    : board_cell_type;
 	signal running         : boolean := true;
@@ -88,7 +94,7 @@ begin
 			BUTTON_LEFT => b_left, BUTTON_RIGHT => b_right,
 			BUTTON_DOWN => b_down, BUTTON_ROTATE => b_rotate,
 			GAMEPAD_ON => gamepad_on, REPEAT_LEFT => rep_left, REPEAT_RIGHT => rep_right,
-			BUTTON_DROP => b_drop, BUTTON_START => b_start,
+			BUTTON_DROP => b_drop, BUTTON_START => b_start, BUTTON_HOLD => b_hold,
 			CAN_MOVE_LEFT => can_move_left, CAN_MOVE_RIGHT => can_move_right,
 			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate, PIECE_OVERLAPS => piece_overlaps,
 			ROW_IS_COMPLETE => row_is_complete,
@@ -96,7 +102,8 @@ begin
 			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
 			REMOVE_ROW => remove_row, ROW_INDEX => row_index,
 			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type,
-			GAME_OVER => game_over, PAUSED => paused, NEXT_PIECE_TYPE => next_piece_type, SCORE => score_digits
+			GAME_OVER => game_over, PAUSED => paused, NEXT_PIECE_TYPE => next_piece_type, SCORE => score_digits,
+			HOLD_PIECE => hold_piece, HOLD_VALID => hold_valid
 		);
 
 	datapath : entity work.Tetris_Datapath
@@ -164,6 +171,8 @@ begin
 		variable n, t0  : natural;
 		variable expected_board : model_board_type;
 		variable before : piece_type;
+		variable first_shape, second_shape, preview : shape_type;
+		variable merges : natural;
 
 		function Dropped(b : model_board_type; p : piece_type) return piece_type is
 			variable q : piece_type := p;
@@ -348,7 +357,37 @@ begin
 
 		if game_over = '1' then Fail("unexpected game over"); end if;
 
-		-- ===== 4. Game over by hard drops, restart with start =====
+		-- ===== 4. Hold =====
+		if hold_valid /= '0' then Fail("a piece is held before any hold"); end if;
+		n := n_down;
+		wait until n_down = n + 2 for 200 * TICK * CLK_PERIOD;
+		Tap(b_rotate); Tap(b_left);                  -- the held copy must not keep this
+		first_shape  := piece_s.shape;
+		second_shape := next_piece_type.shape;
+		merges := n_merge;
+		b_hold <= '1'; Hold_ticks(3);                -- first hold: next piece spawns
+		if piece_s /= Spawn_position(Constant_of(second_shape)) then Fail("first hold: wrong piece spawned"); end if;
+		if hold_valid /= '1' or hold_piece /= Constant_of(first_shape) then Fail("first hold: wrong piece held"); end if;
+		n := n_spawn;
+		Hold_ticks(10); b_hold <= '0'; Hold_ticks(2);
+		Tap(b_hold); Tap(b_hold);                    -- refused: already used
+		Expect("spawns by a second hold of the same piece", n_spawn, n);
+		if hold_piece /= Constant_of(first_shape) then Fail("refused hold changed the held piece"); end if;
+		Expect("locks caused by hold", n_merge, merges);
+		Tap(b_drop); Hold_ticks(8);
+		Expect("locks after hold and drop", n_merge, merges + 1);
+		Expect("spawns after hold and drop", n_spawn, n + 1);   -- refused holds are forgotten
+		second_shape := piece_s.shape;               -- now swap
+		preview      := next_piece_type.shape;
+		Tap(b_hold);
+		Expect("spawns by a swap", n_spawn, n + 2);
+		if piece_s.shape /= first_shape or piece_s /= Spawn_position(Constant_of(first_shape)) then
+			Fail("swap: the held piece did not come back in its spawn position");
+		end if;
+		if hold_piece /= Constant_of(second_shape) then Fail("swap: wrong piece held"); end if;
+		if next_piece_type.shape /= preview then Fail("swap: the preview changed"); end if;
+
+		-- ===== 5. Game over by hard drops, restart with start =====
 		for k in 1 to 40 loop
 			exit when game_over = '1';
 			b_drop <= '1';
@@ -367,6 +406,7 @@ begin
 		b_start <= '1'; Hold_ticks(20); b_start <= '0';
 		if game_over /= '0' or paused /= '0' then Fail("start does not restart cleanly"); end if;
 		Expect("spawns at the restart", n_spawn, n + 1);
+		if hold_valid /= '0' then Fail("a piece is still held after the restart"); end if;
 		if not Same_cells(board_s, Empty_board) then Fail("board not empty after the restart"); end if;
 		t0 := n_down;
 		Hold_ticks(110);

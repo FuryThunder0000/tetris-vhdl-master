@@ -22,6 +22,9 @@ use work.vga_package.all;
 --   the others down one, so they sit near the middle);
 --   "SCORE" label, y = 136;
 --   6 score digits, y = 160;
+--   "HOLD"  label, y = 200, and the held-piece box, (240, 224) to
+--   (320, 304), drawn like the next-piece box, empty while HOLD_VALID = '0'
+--   (Step 13);
 --   "PAUSE" label, y = 328, only while PAUSED = '1' (Step 13).
 --   Text: 5 x 7 font from tetris_package drawn at 2x, one character every
 --   12 px; labels white, digits yellow.
@@ -58,6 +61,8 @@ entity Tetris_View is
 		PAUSED         : in  std_logic := '0';
 		NEXT_PIECE     : in  piece_type;   -- block coordinates before the spawn offset
 		SCORE          : in  score_type;
+		HOLD_PIECE     : in  piece_type := PIECE_SQUARE;
+		HOLD_VALID     : in  std_logic  := '0';
 
 		-- Pixel colour, one pixel after PIXEL_X / PIXEL_Y; black outside the visible area
 		COLOR          : out color_type
@@ -87,6 +92,7 @@ architecture RTL of Tetris_View is
 	constant PANEL_LEFT     : integer := 240;
 	constant PREVIEW_CELLS  : integer := 4;                    -- 4 x 4 cells
 	constant PREVIEW_TOP    : integer := 32;
+	constant HOLD_TOP       : integer := 224;
 	constant P_OUTSIDE      : integer := PREVIEW_CELLS + 1;
 	constant FONT_SCALE     : integer := 2;
 	constant CHAR_WIDTH     : integer := 12;                   -- 10 px glyph + 2 px gap
@@ -95,17 +101,20 @@ architecture RTL of Tetris_View is
 	constant LINE_NEXT_Y    : integer := 8;
 	constant LINE_SCORE_Y   : integer := 136;
 	constant LINE_DIGITS_Y  : integer := 160;
+	constant LINE_HOLD_Y    : integer := 200;
 	constant LINE_PAUSE_Y   : integer := 328;
 	constant LINE_NONE      : integer := 0;
 	constant LINE_NEXT      : integer := 1;
 	constant LINE_SCORE     : integer := 2;
 	constant LINE_DIGITS    : integer := 3;
-	constant LINE_PAUSE     : integer := 4;
+	constant LINE_HOLD      : integer := 4;
+	constant LINE_PAUSE     : integer := 5;
 
 	signal   p_hcell        : integer range 0 to P_OUTSIDE;    -- preview: like h_cell / v_cell
 	signal   p_hsub         : integer range 0 to BLOCK_SIZE-1;
 	signal   p_vcell        : integer range 0 to P_OUTSIDE;
 	signal   p_vsub         : integer range 0 to BLOCK_SIZE-1;
+	signal   p_is_hold      : std_logic;                       -- '0' = next box, '1' = hold box
 	signal   t_char         : integer range 0 to TEXT_CHARS;   -- TEXT_CHARS = past the text
 	signal   t_hsub         : integer range 0 to CHAR_WIDTH-1;
 	signal   t_line         : integer range LINE_NONE to LINE_PAUSE;
@@ -138,6 +147,14 @@ architecture RTL of Tetris_View is
 				else
 					return CHAR_SPACE;
 				end if;
+			when LINE_HOLD =>
+				case index is
+					when 0 => return CHAR_H;
+					when 1 => return CHAR_O;
+					when 2 => return CHAR_L;
+					when 3 => return CHAR_D;
+					when others => return CHAR_SPACE;
+				end case;
 			when LINE_PAUSE =>
 				case index is
 					when 0 => return CHAR_P;
@@ -181,6 +198,7 @@ begin
 			p_hsub  <= 0;
 			p_vcell <= P_OUTSIDE;
 			p_vsub  <= 0;
+			p_is_hold <= '0';
 			t_char  <= TEXT_CHARS;
 			t_hsub  <= 0;
 			t_line  <= LINE_NONE;
@@ -242,8 +260,13 @@ begin
 					end if;
 
 					if (PIXEL_Y = PREVIEW_TOP - 1) then
-						p_vcell <= 0;
-						p_vsub  <= 0;
+						p_vcell   <= 0;
+						p_vsub    <= 0;
+						p_is_hold <= '0';
+					elsif (PIXEL_Y = HOLD_TOP - 1) then
+						p_vcell   <= 0;
+						p_vsub    <= 0;
+						p_is_hold <= '1';
 					elsif (p_vcell /= P_OUTSIDE) then
 						if (p_vsub = BLOCK_SIZE-1) then
 							p_vsub  <= 0;
@@ -261,6 +284,9 @@ begin
 						t_vsub <= 0;
 					elsif (PIXEL_Y = LINE_DIGITS_Y - 1) then
 						t_line <= LINE_DIGITS;
+						t_vsub <= 0;
+					elsif (PIXEL_Y = LINE_HOLD_Y - 1) then
+						t_line <= LINE_HOLD;
 						t_vsub <= 0;
 					elsif (PIXEL_Y = LINE_PAUSE_Y - 1) then
 						t_line <= LINE_PAUSE;
@@ -287,7 +313,9 @@ begin
 		variable v_in_span   : boolean;   -- 8 <= y <= 408
 		variable in_block    : boolean;   -- inside the 19 x 19 block of a cell
 		variable p_border    : boolean;   -- on the preview outline
-		variable p_block     : boolean;   -- inside a block of the next piece
+		variable box_piece   : piece_type; -- the piece of the box on this line
+		variable box_filled  : boolean;
+		variable p_block     : boolean;   -- inside a block of that piece
 		variable text_on     : boolean;   -- on a lit font pixel
 		variable glyph       : glyph_type;
 		variable font_row    : integer range 0 to FONT_ROWS-1;
@@ -306,17 +334,24 @@ begin
 				in_block    := h_cell < BOARD_COLUMNS and v_cell < BOARD_ROWS
 				               and h_sub >= BLOCK_SPACING and v_sub >= BLOCK_SPACING;
 
-				-- Preview box: same outline and block rules on a 4 x 4 grid
+				-- Next and hold boxes (never on the same line): same outline and block rules on a 4 x 4 grid
 				p_border := (p_hsub = 0 and (p_hcell = 0 or p_hcell = PREVIEW_CELLS)
 				             and (p_vcell < PREVIEW_CELLS or (p_vcell = PREVIEW_CELLS and p_vsub = 0)))
 				         or (p_vsub = 0 and (p_vcell = 0 or p_vcell = PREVIEW_CELLS)
 				             and (p_hcell < PREVIEW_CELLS or (p_hcell = PREVIEW_CELLS and p_hsub = 0)));
+				if (p_is_hold = '1') then
+					box_piece  := HOLD_PIECE;
+					box_filled := HOLD_VALID = '1';
+				else
+					box_piece  := NEXT_PIECE;
+					box_filled := true;
+				end if;
 				p_block := false;
-				if (p_hcell < PREVIEW_CELLS and p_vcell < PREVIEW_CELLS
+				if (box_filled and p_hcell < PREVIEW_CELLS and p_vcell < PREVIEW_CELLS
 				    and p_hsub >= BLOCK_SPACING and p_vsub >= BLOCK_SPACING) then
 					for i in 0 to BLOCKS_PER_PIECE-1 loop
-						if (NEXT_PIECE.blocks(i).col + Preview_col_offset(NEXT_PIECE.shape) = p_hcell
-						    and NEXT_PIECE.blocks(i).row + Preview_row_offset(NEXT_PIECE.shape) = p_vcell) then
+						if (box_piece.blocks(i).col + Preview_col_offset(box_piece.shape) = p_hcell
+						    and box_piece.blocks(i).row + Preview_row_offset(box_piece.shape) = p_vcell) then
 							p_block := true;
 						end if;
 					end loop;
@@ -345,7 +380,7 @@ begin
 				elsif (in_block and CELL_CONTENT.filled = '1') then
 					COLOR <= Lookup_color(CELL_CONTENT.shape);
 				elsif (p_block) then
-					COLOR <= Lookup_color(NEXT_PIECE.shape);
+					COLOR <= Lookup_color(box_piece.shape);
 				elsif (text_on) then
 					if (t_line = LINE_DIGITS) then
 						COLOR <= COLOR_YELLOW;

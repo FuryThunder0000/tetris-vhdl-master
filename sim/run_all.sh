@@ -29,7 +29,7 @@ SOURCES=(
 	Tetris_DE2_70.vhd
 )
 
-# Testbenches: file in sim/ and top entity name. Image dumps go to sim/out/.
+# Testbenches: file in sim/ and top entity name, then generics if any. Image dumps go to sim/out/.
 TESTBENCHES=(
 	tb_Synchroniser
 	tb_Input_Unit
@@ -44,6 +44,7 @@ TESTBENCHES=(
 	tb_Tetris_Game
 	tb_Tetris_Gamepad
 	tb_Tetris_Random_Play
+	"tb_Tetris_Random_Play -gGAMEPAD=true"
 	tb_Tetris_DE2_70
 )
 
@@ -63,9 +64,10 @@ done
 failed=0
 for tb in "${TESTBENCHES[@]}"; do
 	echo "== $tb"
-	ghdl -a "${FLAGS[@]}" "sim/$tb.vhd"
-	ghdl -e "${FLAGS[@]}" "$tb"
-	if ! ghdl -r "${FLAGS[@]}" "$tb" --assert-level=error; then
+	read -r name options <<< "$tb"      # options: generics, may be empty
+	ghdl -a "${FLAGS[@]}" "sim/$name.vhd"
+	ghdl -e "${FLAGS[@]}" "$name"
+	if ! ghdl -r "${FLAGS[@]}" "$name" $options --assert-level=error; then
 		echo "!! $tb FAILED"
 		failed=$((failed + 1))
 	fi

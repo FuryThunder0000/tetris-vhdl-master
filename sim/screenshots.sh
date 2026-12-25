@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Render five screenshots of the game with the real design (GHDL) and
+# Render six screenshots of the game with the real design (GHDL) and
 # convert them to PNG: sim/out/screen_*.png (640 x 480).
 # Run from anywhere: bash sim/screenshots.sh
 set -e

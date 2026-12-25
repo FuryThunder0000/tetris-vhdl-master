@@ -12,7 +12,7 @@ use work.tb_tetris_model.all;
 --
 -- Real Tetris_Controller + Tetris_Datapath + VGA_Timing + Tetris_View. A
 -- player (greedy placement, as in tb_Tetris_Random_Play) plays a game in
--- compressed time (TIME_10MS every TICK clocks). At five moments the game is
+-- compressed time (TIME_10MS every TICK clocks). At six moments the game is
 -- paused (TIME_10MS stopped, so nothing moves) and one full 640 x 480 frame
 -- of the View's COLOR output is written to sim/out/screen_<n>_<name>.ppm:
 --   1 start        the reset square falling
@@ -22,6 +22,8 @@ use work.tb_tetris_model.all;
 --                  the last column open for it)
 --   4 after_clear  the same board after the rows were removed
 --   5 game_over    blocked spawn, white outline
+--   6 pause        next game: a held piece, a few hard drops, then paused
+--                  from the gamepad (Step 13)
 -- Not part of the regression (sim/run_all.sh); run with sim/screenshots.sh.
 
 entity tb_Tetris_Screenshots is
@@ -45,6 +47,9 @@ architecture Sim of tb_Tetris_Screenshots is
 	signal button_right    : std_logic := '0';
 	signal button_down     : std_logic := '0';
 	signal button_rotate   : std_logic := '0';
+	signal button_drop, button_hold, button_start, gamepad_on : std_logic := '0';
+	signal paused, hold_valid : std_logic;
+	signal hold_piece      : piece_type;
 	signal can_move_left, can_move_right, can_move_down, can_rotate, piece_overlaps : std_logic;
 	signal row_is_complete : std_logic;
 	signal clear, move_down, move_left, move_right, rotate, merge, remove_row, new_piece : std_logic;
@@ -100,6 +105,9 @@ begin
 			CLOCK => clock, RESET_N => reset_n, TIME_10MS => time_10ms,
 			BUTTON_LEFT => button_left, BUTTON_RIGHT => button_right,
 			BUTTON_DOWN => button_down, BUTTON_ROTATE => button_rotate,
+			GAMEPAD_ON => gamepad_on, REPEAT_LEFT => '0', REPEAT_RIGHT => '0',
+			BUTTON_DROP => button_drop, BUTTON_HOLD => button_hold, BUTTON_START => button_start,
+			PAUSED => paused, HOLD_PIECE => hold_piece, HOLD_VALID => hold_valid,
 			CAN_MOVE_LEFT => can_move_left, CAN_MOVE_RIGHT => can_move_right,
 			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate, PIECE_OVERLAPS => piece_overlaps,
 			ROW_IS_COMPLETE => row_is_complete,
@@ -131,7 +139,8 @@ begin
 		port map (CLOCK => clock, RESET_N => reset_n, PIXEL_TICK => pixel_tick,
 		          PIXEL_X => x, PIXEL_Y => y, ACTIVE => active,
 		          QUERY_CELL => query_cell, CELL_CONTENT => cell_content,
-		          GAME_OVER => game_over, NEXT_PIECE => next_piece_type, SCORE => score_digits, COLOR => color);
+		          GAME_OVER => game_over, NEXT_PIECE => next_piece_type, SCORE => score_digits,
+		          PAUSED => paused, HOLD_PIECE => hold_piece, HOLD_VALID => hold_valid, COLOR => color);
 
 
 	-- Model of the board, updated from the commands the Datapath sees
@@ -463,6 +472,30 @@ begin
 				end if;
 			end if;
 		end loop;
+
+		-- 6: a new game, KEY moves plus the gamepad's hold and drop, then pause
+		Release_all;
+		Hold_ticks(20);
+		button_rotate <= '1'; Hold_ticks(5); button_rotate <= '0';
+		Hold_ticks(6);
+		button_hold <= '1'; Hold_ticks(12); button_hold <= '0';
+		Hold_ticks(6);
+		for i in 1 to 8 loop
+			Plan(model_board_s, model_piece_s, false, k, dx, lines, landing);
+			Press_rotate(k);
+			if dx < 0 then
+				Press_for(button_left, move_left, -dx);
+			else
+				Press_for(button_right, move_right, dx);
+			end if;
+			button_drop <= '1'; Hold_ticks(20); button_drop <= '0';
+			Hold_ticks(4);
+		end loop;
+		Hold_ticks(150);
+		gamepad_on <= '1';
+		Hold_ticks(1);
+		button_start <= '1'; Hold_ticks(1); button_start <= '0';
+		Capture("6_pause");
 
 		running <= false;
 		report "tb_Tetris_Screenshots: done, " & integer'image(pieces_s) & " pieces" severity note;

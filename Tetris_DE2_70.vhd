@@ -28,8 +28,9 @@ use work.vga_package.all;
 --   Controller).
 --   Gamepad: left and right move once per press, then repeat every 50 ms
 --   after 200 ms; down and rotate as above; a press acts within 10 ms.
---   Drop: the piece falls to the bottom and locks at once. Start: pause /
---   resume. Drop and start exist only on the gamepad.
+--   Drop: the piece falls to the bottom and locks at once. Hold: swap the
+--   falling piece with the held one, once per piece. Start: pause / resume.
+--   Drop, hold and start exist only on the gamepad.
 --   SW17 = global reset (up = reset).
 --   SW16 = video test pattern (up = colour bars instead of the game; the
 --          game keeps running underneath). For checking the monitor and
@@ -98,6 +99,7 @@ architecture RTL of Tetris_DE2_70 is
 	signal button_down        : std_logic;
 	signal button_rotate      : std_logic;
 	signal button_drop        : std_logic;
+	signal button_hold        : std_logic;
 	signal button_start       : std_logic;
 	signal repeat_left        : std_logic;
 	signal repeat_right       : std_logic;
@@ -123,6 +125,8 @@ architecture RTL of Tetris_DE2_70 is
 	signal paused             : std_logic;
 	signal next_piece_type    : piece_type;
 	signal score              : score_type;
+	signal hold_piece         : piece_type;
+	signal hold_valid         : std_logic;
 
 
 	-- 4-bit to 10-bit channel expansion by bit replication (0 -> 0, F -> 3FF)
@@ -183,7 +187,7 @@ begin
 			BUTTON_DOWN    => button_down,
 			BUTTON_ROTATE  => button_rotate,
 			BUTTON_DROP    => button_drop,
-			BUTTON_HOLD    => open,
+			BUTTON_HOLD    => button_hold,
 			BUTTON_START   => button_start,
 			REPEAT_LEFT    => repeat_left,
 			REPEAT_RIGHT   => repeat_right
@@ -344,6 +348,7 @@ begin
 			REPEAT_LEFT     => repeat_left,
 			REPEAT_RIGHT    => repeat_right,
 			BUTTON_DROP     => button_drop,
+			BUTTON_HOLD     => button_hold,
 			BUTTON_START    => button_start,
 			CAN_MOVE_LEFT   => can_move_left,
 			CAN_MOVE_RIGHT  => can_move_right,
@@ -364,7 +369,9 @@ begin
 			GAME_OVER       => game_over,
 			PAUSED          => paused,
 			NEXT_PIECE_TYPE => next_piece_type,
-			SCORE           => score
+			SCORE           => score,
+			HOLD_PIECE      => hold_piece,
+			HOLD_VALID      => hold_valid
 		);
 
 
@@ -407,6 +414,8 @@ begin
 			PAUSED          => paused,
 			NEXT_PIECE      => next_piece_type,
 			SCORE           => score,
+			HOLD_PIECE      => hold_piece,
+			HOLD_VALID      => hold_valid,
 			COLOR           => view_color
 		);
 

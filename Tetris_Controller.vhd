@@ -20,6 +20,7 @@ entity Tetris_Controller is
 		REPEAT_LEFT     : in  std_logic := '0';
 		REPEAT_RIGHT    : in  std_logic := '0';
 		BUTTON_DROP     : in  std_logic := '0';
+		BUTTON_HOLD     : in  std_logic := '0';
 		BUTTON_START    : in  std_logic := '0';   -- pause / resume
 		-- Connections with Tetris_Datapath
 		CAN_MOVE_LEFT   : in  std_logic;
@@ -42,7 +43,9 @@ entity Tetris_Controller is
 		GAME_OVER       : out std_logic;
 		PAUSED          : out std_logic;
 		NEXT_PIECE_TYPE : out piece_type;   -- the piece the next NEW_PIECE will spawn
-		SCORE           : out score_type    -- 6 BCD digits, digit 0 = units
+		SCORE           : out score_type;   -- 6 BCD digits, digit 0 = units
+		HOLD_PIECE      : out piece_type;   -- the held piece ...
+		HOLD_VALID      : out std_logic     -- ... '0' = none yet
 	);
 
 end entity;
@@ -92,10 +95,19 @@ architecture RTL of Tetris_Controller is
 	signal   right_pending        : std_logic;
 	signal   drop_prev            : std_logic;   -- BUTTON_DROP one cycle ago
 	signal   drop_pending         : std_logic;
+	signal   hold_prev            : std_logic;   -- BUTTON_HOLD one cycle ago
+	signal   hold_pending         : std_logic;
 	signal   start_prev           : std_logic;   -- BUTTON_START one cycle ago
 
 	-- Step 14: next piece and score
 	signal   next_piece           : piece_type;  -- drawn one spawn in advance
+
+	-- Hold (Step 13). Pieces are kept as their constants (spawn orientation).
+	signal   current_piece        : piece_type;  -- the falling piece, as it spawned
+	signal   held_piece           : piece_type;
+	signal   held_valid           : std_logic;
+	signal   hold_used            : std_logic;   -- one hold per piece
+
 	signal   rows_this_check      : integer range 0 to 4;   -- REMOVE_ROW pulses in this row check
 	signal   check_done           : std_logic;   -- one-cycle pulse: the row check just ended
 	signal   check_rows           : integer range 0 to 4;   -- rows removed by that check
@@ -104,12 +116,14 @@ begin
 
 	NEXT_PIECE_TYPE <= next_piece;
 	SCORE           <= score_r;
+	HOLD_PIECE      <= held_piece;
+	HOLD_VALID      <= held_valid;
 
 	ROW_INDEX <= row_check_counter;
 	GAME_OVER <= '1' when (game_state = ST_GAME_OVER) else '0';
 	PAUSED    <= '1' when (game_state = ST_PAUSED) else '0';
 	any_button <= BUTTON_LEFT or BUTTON_RIGHT or BUTTON_DOWN or BUTTON_ROTATE
-	              or BUTTON_DROP or BUTTON_START;
+	              or BUTTON_DROP or BUTTON_HOLD or BUTTON_START;
 	
 	normal_fall_speed <= STANDARD_FALL_SPEED;
 	fall_speed        <= FAST_FALL_SPEED when (BUTTON_DOWN = '1')
@@ -199,6 +213,11 @@ begin
 	--                 action_time rotates if CAN_ROTATE = '1' and clears it
 	--                 either way (a refused rotation is dropped, not delayed).
 	--                 A press still pending when the piece locks is dropped.
+	--                 A hold press puts the falling piece aside and
+	--                 spawns the held one, or the next piece if none is
+	--                 held; like any spawn it goes through the spawn check.
+	--                 It works once per piece: after a hold, the next one is
+	--                 refused (and forgotten) until a piece locks.
 	--                 A drop press waits for an action_time with no other
 	--                 move to do, then goes to ST_DROP. A start press goes
 	--                 to ST_PAUSED at once.
@@ -226,20 +245,34 @@ begin
 		variable want_right   : std_logic;
 		variable drop_press   : std_logic;
 		variable start_press  : std_logic;
+		variable hold_press   : std_logic;
+
+		procedure Spawn(piece : piece_type) is
+		begin
+			NEW_PIECE       <= '1';
+			NEW_PIECE_TYPE  <= piece;
+			current_piece   <= piece;
+			spawn_check     <= '1';
+			rotate_pending  <= '0';   -- the presses were for the previous piece
+			left_pending    <= '0';
+			right_pending   <= '0';
+			drop_pending    <= '0';
+			hold_pending    <= '0';
+		end procedure;
+
+		procedure Spawn_next is
+		begin
+			Spawn(next_piece);
+			next_piece      <= random_piece;
+		end procedure;
 
 		-- The falling piece joins the board and the next one spawns.
 		procedure Lock_piece is
 		begin
 			MERGE           <= '1';
-			NEW_PIECE       <= '1';
-			NEW_PIECE_TYPE  <= next_piece;
-			next_piece      <= random_piece;
 			row_check_req   <= '1';
-			spawn_check     <= '1';
-			rotate_pending  <= '0';   -- the presses were for the locked piece
-			left_pending    <= '0';
-			right_pending   <= '0';
-			drop_pending    <= '0';
+			hold_used       <= '0';
+			Spawn_next;
 		end procedure;
 	begin
 		if (RESET_N = '0') then
@@ -263,6 +296,12 @@ begin
 			drop_prev       <= '1';
 			drop_pending    <= '0';
 			start_prev      <= '1';
+			hold_prev       <= '1';
+			hold_pending    <= '0';
+			current_piece   <= PIECE_SQUARE;   -- the Datapath's piece at reset
+			held_piece      <= PIECE_SQUARE;
+			held_valid      <= '0';
+			hold_used       <= '0';
 		elsif rising_edge(CLOCK) then
 			CLEAR           <= '0';
 			MERGE           <= '0';
@@ -279,6 +318,8 @@ begin
 			drop_press      := BUTTON_DROP and not drop_prev;
 			start_prev      <= BUTTON_START;
 			start_press     := BUTTON_START and not start_prev;
+			hold_prev       <= BUTTON_HOLD;
+			hold_press      := BUTTON_HOLD and not hold_prev;
 
 			if (GAMEPAD_ON = '1') then
 				want_left   := left_pending;
@@ -304,6 +345,9 @@ begin
 					end if;
 					if (drop_press = '1') then
 						drop_pending   <= '1';
+					end if;
+					if (hold_press = '1') then
+						hold_pending   <= '1';
 					end if;
 
 					-- Blocked-spawn check, on the tick itself (the fall and move
@@ -335,7 +379,17 @@ begin
 						-- The pending press is used now, rotated or refused; a
 						-- press in this very cycle waits for the next action_time.
 						rotate_pending <= rotate_press;
-						if (rotate_pending = '1' and CAN_ROTATE = '1') then
+						hold_pending   <= hold_press;
+						if (hold_pending = '1' and hold_used = '0') then
+							held_piece     <= current_piece;
+							held_valid     <= '1';
+							hold_used      <= '1';
+							if (held_valid = '1') then
+								Spawn(held_piece);
+							else
+								Spawn_next;
+							end if;
+						elsif (rotate_pending = '1' and CAN_ROTATE = '1') then
 							ROTATE     <= '1';
 						else
 							-- A REPEAT_* pulse is used now, moved or refused
@@ -357,16 +411,16 @@ begin
 					left_pending   <= '0';
 					right_pending  <= '0';
 					drop_pending   <= '0';
+					hold_pending   <= '0';
 					if (any_button = '1' and any_button_prev = '0') then
 						CLEAR      <= '1';
 						game_state <= ST_RESTART;
 					end if;
 
 				when ST_RESTART =>
-					NEW_PIECE      <= '1';
-					NEW_PIECE_TYPE <= next_piece;
-					next_piece     <= random_piece;
-					spawn_check    <= '1';
+					Spawn_next;
+					held_valid     <= '0';
+					hold_used      <= '0';
 					game_state     <= ST_PLAYING;
 
 				when ST_DROP =>
@@ -386,6 +440,7 @@ begin
 					left_pending   <= '0';
 					right_pending  <= '0';
 					drop_pending   <= '0';
+					hold_pending   <= '0';
 					if (start_press = '1' or GAMEPAD_ON = '0') then
 						game_state <= ST_PLAYING;
 					end if;
@@ -486,7 +541,7 @@ begin
 
 	-- Random piece: free-running LFSR, sampled when NEW_PIECE is issued
 	-- into next_piece (shown by the View); the piece that spawns is the
-	-- previous next_piece (NEW_PIECE_TYPE <= next_piece in Controller_RTL).
+	-- previous next_piece (Spawn_next in Controller_RTL).
 	random_generator : entity work.Random_Shape
 		port map (
 			CLOCK   => CLOCK,

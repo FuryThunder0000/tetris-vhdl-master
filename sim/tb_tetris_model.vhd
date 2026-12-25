@@ -18,6 +18,8 @@ package tb_tetris_model is
 	type wide_blocks_type is array(0 to BLOCKS_PER_PIECE-1) of wide_pos_type;
 
 	function Empty_board return model_board_type;
+	-- The piece constant of a shape
+	function Constant_of(sh : shape_type) return piece_type;
 	function Piece_on(p : piece_type; c : natural; r : natural) return boolean;
 	-- Board cell with the falling piece overlaid (what CELL_CONTENT must show)
 	function Cell_at(b : model_board_type; p : piece_type; c : natural; r : natural) return board_cell_type;
@@ -105,6 +107,19 @@ package body tb_tetris_model is
 			end if;
 		end loop;
 		return true;
+	end function;
+
+	function Constant_of(sh : shape_type) return piece_type is
+	begin
+		case sh is
+			when SHAPE_T      => return PIECE_T;
+			when SHAPE_SQUARE => return PIECE_SQUARE;
+			when SHAPE_STICK  => return PIECE_STICK;
+			when SHAPE_L_L    => return PIECE_L;
+			when SHAPE_L_R    => return PIECE_LR;
+			when SHAPE_DOG_L  => return PIECE_DOG_L;
+			when SHAPE_DOG_R  => return PIECE_DOG_R;
+		end case;
 	end function;
 
 	function Blocks_of(p : piece_type) return wide_blocks_type is
