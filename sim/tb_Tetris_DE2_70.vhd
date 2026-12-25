@@ -83,6 +83,7 @@ begin
 	dut : entity work.Tetris_DE2_70
 		port map (
 			CLOCK_50 => clock_50, KEY => key, SW => sw,
+			GAMEPAD_DATA => '0', GAMEPAD_CLK => open, GAMEPAD_LOAD_N => open,
 			VGA_R => vga_r, VGA_G => vga_g, VGA_B => vga_b,
 			VGA_HS => vga_hs, VGA_VS => vga_vs, VGA_CLK => vga_clk,
 			VGA_BLANK_N => vga_blank_n, VGA_SYNC_N => vga_sync_n

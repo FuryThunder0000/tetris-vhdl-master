@@ -14,6 +14,11 @@ entity Tetris_Controller is
 		BUTTON_RIGHT    : in  std_logic;
 		BUTTON_DOWN     : in  std_logic;
 		BUTTON_ROTATE   : in  std_logic;
+		-- Gamepad (Step 13): '0' = left and right act on move_time while
+		-- held (KEY buttons); '1' = they act on the REPEAT_* pulses.
+		GAMEPAD_ON      : in  std_logic := '0';
+		REPEAT_LEFT     : in  std_logic := '0';
+		REPEAT_RIGHT    : in  std_logic := '0';
 		-- Connections with Tetris_Datapath
 		CAN_MOVE_LEFT   : in  std_logic;
 		CAN_MOVE_RIGHT  : in  std_logic;
@@ -57,6 +62,10 @@ architecture RTL of Tetris_Controller is
 	signal   move_tick            : std_logic;
 	signal   move_tick_d          : std_logic;
 	signal   move_time            : std_logic;
+	signal   pad_tick             : std_logic;
+	signal   pad_tick_d           : std_logic;
+	signal   pad_time             : std_logic;   -- like move_time, but on every tick
+	signal   action_time          : std_logic;   -- the one in use: moves happen only here
 
 	type     row_check_state_type is (IDLE, CHECKING_ROW, WAIT_ROW_REMOVAL);
 	signal   row_check_req        : std_logic;
@@ -73,7 +82,9 @@ architecture RTL of Tetris_Controller is
 	signal   any_button           : std_logic;
 	signal   any_button_prev      : std_logic;
 	signal   rotate_prev          : std_logic;   -- BUTTON_ROTATE one cycle ago
-	signal   rotate_pending       : std_logic;   -- a rotate press waiting for move_time
+	signal   rotate_pending       : std_logic;   -- a rotate press waiting for action_time
+	signal   left_pending         : std_logic;   -- a REPEAT_LEFT pulse waiting for action_time
+	signal   right_pending        : std_logic;
 
 	-- Step 14: next piece and score
 	signal   next_piece           : piece_type;  -- drawn one spawn in advance
@@ -128,6 +139,10 @@ begin
 	-- move and the move would be lost (always, while BUTTON_DOWN is held).
 	-- Two cycles also let the Datapath apply a MOVE_DOWN / MERGE / NEW_PIECE
 	-- before the CAN_* flags are used for the move decision.
+	--
+	-- pad_time: the same position after the tick, but on EVERY tick (10 ms).
+	-- With the gamepad, moves wait for this one: Auto_Repeat already sets the
+	-- pace, so a press acts within 10 ms instead of up to 100 ms.
 	TimedMove : process(CLOCK, RESET_N)
 	begin
 		if (RESET_N = '0') then
@@ -135,10 +150,16 @@ begin
 			move_tick          <= '0';
 			move_tick_d        <= '0';
 			move_time          <= '0';
+			pad_tick           <= '0';
+			pad_tick_d         <= '0';
+			pad_time           <= '0';
 		elsif rising_edge(CLOCK) then
 			move_tick   <= '0';
 			move_tick_d <= move_tick;
 			move_time   <= move_tick_d;
+			pad_tick    <= TIME_10MS;
+			pad_tick_d  <= pad_tick;
+			pad_time    <= pad_tick_d;
 			
 			if (TIME_10MS = '1') then
 				if (time_to_next_move = 0) then
@@ -152,14 +173,20 @@ begin
 	end process;
 	
 	
+	action_time <= pad_time when (GAMEPAD_ON = '1') else move_time;
+
+
 	-- Main game logic.
 	--   ST_PLAYING:   on move_piece_down, MOVE_DOWN if possible, else lock
-	--                 (MERGE + NEW_PIECE + row check). On move_time: rotate,
+	--                 (MERGE + NEW_PIECE + row check). On action_time: rotate,
 	--                 left or right, each only if the CAN_* flag allows it.
-	--                 Left and right act on every move_time while held.
+	--                 KEY buttons: left and right act on every action_time
+	--                 while held. Gamepad: once per REPEAT_* pulse, kept in
+	--                 left_pending / right_pending until action_time and
+	--                 dropped if the move is refused.
 	--                 Rotate acts once per press: a press (rising edge of
 	--                 BUTTON_ROTATE) sets rotate_pending, and the next
-	--                 move_time rotates if CAN_ROTATE = '1' and clears it
+	--                 action_time rotates if CAN_ROTATE = '1' and clears it
 	--                 either way (a refused rotation is dropped, not delayed).
 	--                 A press still pending when the piece locks is dropped.
 	--                 On the first tick after a spawn (once the row check is
@@ -175,6 +202,8 @@ begin
 	--   ST_RESTART:   NEW_PIECE on the cleared board, back to ST_PLAYING.
 	Controller_RTL : process (CLOCK, RESET_N)
 		variable rotate_press : std_logic;   -- BUTTON_ROTATE went from 0 to 1
+		variable want_left    : std_logic;
+		variable want_right   : std_logic;
 	begin
 		if (RESET_N = '0') then
 			CLEAR           <= '0';
@@ -192,6 +221,8 @@ begin
 			any_button_prev <= '1';
 			rotate_prev     <= '1';    -- a key held through reset is not a press
 			rotate_pending  <= '0';
+			left_pending    <= '0';
+			right_pending   <= '0';
 		elsif rising_edge(CLOCK) then
 			CLEAR           <= '0';
 			MERGE           <= '0';
@@ -205,13 +236,27 @@ begin
 			rotate_prev     <= BUTTON_ROTATE;
 			rotate_press    := BUTTON_ROTATE and not rotate_prev;
 
+			if (GAMEPAD_ON = '1') then
+				want_left   := left_pending;
+				want_right  := right_pending;
+			else
+				want_left   := BUTTON_LEFT;
+				want_right  := BUTTON_RIGHT;
+			end if;
+
 			case game_state is
 
 				when ST_PLAYING =>
-					-- Remember a rotate press until the next move_time (the
+					-- Remember presses until the next action_time (the
 					-- branches below may override this).
 					if (rotate_press = '1') then
 						rotate_pending <= '1';
+					end if;
+					if (REPEAT_LEFT = '1') then
+						left_pending   <= '1';
+					end if;
+					if (REPEAT_RIGHT = '1') then
+						right_pending  <= '1';
 					end if;
 
 					-- Blocked-spawn check, on the tick itself (the fall and move
@@ -238,23 +283,32 @@ begin
 							next_piece      <= random_piece;
 							row_check_req   <= '1';
 							spawn_check     <= '1';
-							rotate_pending  <= '0';   -- the press was for the locked piece
+							rotate_pending  <= '0';   -- the presses were for the locked piece
+							left_pending    <= '0';
+							right_pending   <= '0';
 						end if;
-					elsif (move_time = '1') then
+					elsif (action_time = '1') then
 						-- The pending press is used now, rotated or refused; a
-						-- press in this very cycle waits for the next move_time.
+						-- press in this very cycle waits for the next action_time.
 						rotate_pending <= rotate_press;
 						if (rotate_pending = '1' and CAN_ROTATE = '1') then
 							ROTATE     <= '1';
-						elsif (BUTTON_LEFT = '1' and CAN_MOVE_LEFT = '1') then
-							MOVE_LEFT  <= '1';
-						elsif (BUTTON_RIGHT = '1' and CAN_MOVE_RIGHT = '1') then
-							MOVE_RIGHT <= '1';
+						else
+							-- A REPEAT_* pulse is used now, moved or refused
+							left_pending   <= REPEAT_LEFT;
+							right_pending  <= REPEAT_RIGHT;
+							if (want_left = '1' and CAN_MOVE_LEFT = '1') then
+								MOVE_LEFT  <= '1';
+							elsif (want_right = '1' and CAN_MOVE_RIGHT = '1') then
+								MOVE_RIGHT <= '1';
+							end if;
 						end if;
 					end if;
 
 				when ST_GAME_OVER =>
-					rotate_pending <= '0';   -- a restart press does not rotate the new piece
+					rotate_pending <= '0';   -- a restart press does not move the new piece
+					left_pending   <= '0';
+					right_pending  <= '0';
 					if (any_button = '1' and any_button_prev = '0') then
 						CLEAR      <= '1';
 						game_state <= ST_RESTART;

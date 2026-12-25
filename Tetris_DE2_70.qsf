@@ -2,7 +2,8 @@
 #
 # Pin locations are taken from the Terasic "Altera DE2-70 Board" user manual,
 # version 1.01: Table 5.1 (toggle switches), Table 5.2 (push buttons),
-# Table 5.5 (clock inputs) and Table 5.11 (ADV7123 VGA DAC).
+# Table 5.5 (clock inputs) and Table 5.11 (ADV7123 VGA DAC). Gamepad: Table
+# 5.8 and Figure 5.11 (expansion headers) of DE2_70_User_manual_v105.pdf.
 
 # ---- Device and project ----------------------------------------------------
 set_global_assignment -name FAMILY "Cyclone II"
@@ -28,6 +29,9 @@ set_global_assignment -name CYCLONEII_RESERVE_NCEO_AFTER_CONFIGURATION "USE AS R
 set_global_assignment -name VHDL_FILE vga_package.vhd
 set_global_assignment -name VHDL_FILE tetris_package.vhd
 set_global_assignment -name VHDL_FILE Synchroniser.vhd
+set_global_assignment -name VHDL_FILE Shift_Reader.vhd
+set_global_assignment -name VHDL_FILE Auto_Repeat.vhd
+set_global_assignment -name VHDL_FILE Input_Unit.vhd
 set_global_assignment -name VHDL_FILE VGA_Timing.vhd
 set_global_assignment -name VHDL_FILE Tetris_Datapath.vhd
 set_global_assignment -name VHDL_FILE Random_Shape.vhd
@@ -64,6 +68,14 @@ set_location_assignment PIN_L5 -to SW[14]
 set_location_assignment PIN_L4 -to SW[15]
 set_location_assignment PIN_L7 -to SW[16]
 set_location_assignment PIN_L8 -to SW[17]
+
+# ---- Gamepad (74HC165) on expansion header GPIO_0 = J4 (Table 5.8) ----------
+# J4 pin 31 = DATA, 33 = CLK, 35 = LOAD; 3.3 V = pin 29, GND = pin 30.
+# Pin 11 is 5 V: never connect it to the gamepad. The header's I/O voltage is
+# set by jumper JP1: pins 5-6 shorted = 3.3 V (Table 5.7).
+set_location_assignment PIN_J24 -to GAMEPAD_DATA
+set_location_assignment PIN_L22 -to GAMEPAD_CLK
+set_location_assignment PIN_L21 -to GAMEPAD_LOAD_N
 
 # ---- VGA, ADV7123 triple 10-bit DAC (Table 5.11) ---------------------------
 set_location_assignment PIN_D23 -to VGA_R[0]

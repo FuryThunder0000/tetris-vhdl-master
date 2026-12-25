@@ -1,0 +1,234 @@
+library ieee;
+use ieee.std_logic_1164.all;
+use std.env.all;
+use work.tetris_package.all;
+use work.tb_tetris_model.all;
+
+-- Self-checking testbench for the gamepad side of the game (Step 13):
+-- Auto_Repeat + Tetris_Controller (GAMEPAD_ON = '1') + Tetris_Datapath.
+-- Time is compressed: TIME_10MS every TICK clocks. The reading of the
+-- 74HC165 itself is tested in tb_Input_Unit.
+--
+-- The model of the falling piece follows the commands the Datapath sees.
+--   1. Moves: a tap moves one column within 2 ticks; held, the piece moves
+--      at once, after 20 ticks, then every 5, up to the wall; a refused move
+--      is dropped; rotate acts within 2 ticks; rotate and left pressed
+--      together both happen.
+
+entity tb_Tetris_Gamepad is
+end entity;
+
+architecture Sim of tb_Tetris_Gamepad is
+	constant CLK_PERIOD : time    := 20 ns;
+	constant TICK       : natural := 8;
+
+	signal clock           : std_logic := '0';
+	signal reset_n         : std_logic := '0';
+	signal time_10ms       : std_logic := '0';
+	signal b_left, b_right, b_down, b_rotate : std_logic := '0';
+	signal rep_left, rep_right : std_logic;
+	signal can_move_left, can_move_right, can_move_down, can_rotate, piece_overlaps : std_logic;
+	signal row_is_complete : std_logic;
+	signal clear, move_down, move_left, move_right, rotate, merge, remove_row, new_piece : std_logic;
+	signal row_index       : integer range 0 to BOARD_ROWS-1;
+	signal new_piece_type  : piece_type;
+	signal next_piece_type : piece_type;
+	signal game_over       : std_logic;
+	signal score_digits    : score_type;
+	signal cell_content    : board_cell_type;
+	signal running         : boolean := true;
+
+	-- Seen by the Datapath so far
+	signal tick_count : natural := 0;
+	signal n_down, n_left, n_right, n_rot, n_merge, n_spawn : natural := 0;
+	signal board_s    : model_board_type := Empty_board;
+	signal piece_s    : piece_type       := Spawn_position(PIECE_SQUARE);
+begin
+
+	clock <= not clock after CLK_PERIOD/2 when running;
+
+	ticks : process(clock)
+		variable n : natural := 0;
+	begin
+		if rising_edge(clock) then
+			time_10ms <= '0';
+			if n = TICK - 1 then
+				n := 0;
+				time_10ms  <= '1';
+				tick_count <= tick_count + 1;
+			else
+				n := n + 1;
+			end if;
+		end if;
+	end process;
+
+	left_repeat : entity work.Auto_Repeat
+		port map (CLOCK => clock, RESET_N => reset_n, TIME_10MS => time_10ms, HELD => b_left, PULSE => rep_left);
+	right_repeat : entity work.Auto_Repeat
+		port map (CLOCK => clock, RESET_N => reset_n, TIME_10MS => time_10ms, HELD => b_right, PULSE => rep_right);
+
+	controller : entity work.Tetris_Controller
+		port map (
+			CLOCK => clock, RESET_N => reset_n, TIME_10MS => time_10ms,
+			BUTTON_LEFT => b_left, BUTTON_RIGHT => b_right,
+			BUTTON_DOWN => b_down, BUTTON_ROTATE => b_rotate,
+			GAMEPAD_ON => '1', REPEAT_LEFT => rep_left, REPEAT_RIGHT => rep_right,
+			CAN_MOVE_LEFT => can_move_left, CAN_MOVE_RIGHT => can_move_right,
+			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate, PIECE_OVERLAPS => piece_overlaps,
+			ROW_IS_COMPLETE => row_is_complete,
+			CLEAR => clear, MOVE_DOWN => move_down, MOVE_LEFT => move_left,
+			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
+			REMOVE_ROW => remove_row, ROW_INDEX => row_index,
+			NEW_PIECE => new_piece, NEW_PIECE_TYPE => new_piece_type,
+			GAME_OVER => game_over, NEXT_PIECE_TYPE => next_piece_type, SCORE => score_digits
+		);
+
+	datapath : entity work.Tetris_Datapath
+		port map (
+			CLOCK => clock, RESET_N => reset_n,
+			CLEAR => clear, MOVE_DOWN => move_down, MOVE_LEFT => move_left,
+			MOVE_RIGHT => move_right, ROTATE => rotate, MERGE => merge,
+			REMOVE_ROW => remove_row, NEW_PIECE => new_piece,
+			NEW_PIECE_TYPE => new_piece_type, ROW_INDEX => row_index,
+			CAN_MOVE_LEFT => can_move_left, CAN_MOVE_RIGHT => can_move_right,
+			CAN_MOVE_DOWN => can_move_down, CAN_ROTATE => can_rotate, PIECE_OVERLAPS => piece_overlaps,
+			ROW_IS_COMPLETE => row_is_complete,
+			QUERY_CELL => (col => 0, row => 0), CELL_CONTENT => cell_content
+		);
+
+	shadow : process(clock)
+		variable b : model_board_type := Empty_board;
+		variable p : piece_type       := Spawn_position(PIECE_SQUARE);
+	begin
+		if rising_edge(clock) and reset_n = '1' then
+			if clear = '1' then
+				b := Empty_board;
+			elsif remove_row = '1' then
+				b := Removed(b, row_index);
+			elsif merge = '1' then
+				b := Merged(b, p);
+				n_merge <= n_merge + 1;
+			end if;
+			if new_piece = '1' then
+				p := Spawn_position(new_piece_type);
+				n_spawn <= n_spawn + 1;
+			elsif move_down = '1' then
+				p := To_piece(p.shape, Moved(p, 0, 1));  n_down <= n_down + 1;
+			elsif rotate = '1' then
+				p := To_piece(p.shape, Rotated(p));      n_rot <= n_rot + 1;
+			elsif move_left = '1' then
+				p := To_piece(p.shape, Moved(p, -1, 0)); n_left <= n_left + 1;
+			elsif move_right = '1' then
+				p := To_piece(p.shape, Moved(p, 1, 0));  n_right <= n_right + 1;
+			end if;
+			board_s <= b;
+			piece_s <= p;
+		end if;
+	end process;
+
+	stimulus : process
+		variable errors : natural := 0;
+		variable n, t0  : natural;
+
+		procedure Fail(msg : string) is
+		begin
+			errors := errors + 1;
+			report msg severity error;
+		end procedure;
+
+		procedure Hold_ticks(k : natural) is
+		begin
+			wait for k * TICK * CLK_PERIOD;
+		end procedure;
+
+		procedure Expect(what : string; got, expected : integer) is
+		begin
+			if got /= expected then
+				Fail(what & ": " & integer'image(got) & ", expected " & integer'image(expected));
+			end if;
+		end procedure;
+
+		-- Press a button for a few ticks, then wait for its action.
+		procedure Tap(signal b : out std_logic) is
+		begin
+			b <= '1'; Hold_ticks(2);
+			b <= '0'; Hold_ticks(1);
+		end procedure;
+
+		-- Wait until counter c changes; check the number of ticks since t0.
+		procedure Next_move(signal c : in natural; what : string; low, high : natural) is
+		begin
+			wait on c for 40 * TICK * CLK_PERIOD;
+			if not c'event then
+				Fail(what & ": nothing happened");
+			elsif tick_count - t0 < low or tick_count - t0 > high then
+				Fail(what & " after " & integer'image(tick_count - t0) & " ticks, expected "
+					& integer'image(low) & " to " & integer'image(high));
+			end if;
+			t0 := tick_count;
+		end procedure;
+	begin
+		wait for 3 * CLK_PERIOD;
+		wait until falling_edge(clock);
+		reset_n <= '1';
+		Hold_ticks(3);
+
+		-- ===== 1. Moves (reset square, columns 3 and 4) =====
+		Tap(b_left);
+		Expect("columns moved by a tap on left", n_left, 1);
+		Hold_ticks(30);
+		Expect("columns moved after the tap was released", n_left, 1);
+		t0 := tick_count;
+		b_left <= '1';                              -- column 2 -> 0
+		Next_move(n_left, "held left, first move", 0, 2);
+		Next_move(n_left, "held left, first repeat", 19, 21);
+		Hold_ticks(30);
+		Expect("left moves up to the wall", n_left, 3);
+		Expect("column at the left wall", piece_s.blocks(0).col, 0);
+		b_left <= '0';
+		Hold_ticks(1);
+		t0 := tick_count;
+		b_right <= '1';                             -- column 0 -> 8
+		Next_move(n_right, "held right, first move", 0, 2);
+		Next_move(n_right, "held right, first repeat", 19, 21);
+		for k in 3 to 8 loop
+			Next_move(n_right, "held right, repeat", 5, 5);
+		end loop;
+		Hold_ticks(20);
+		Expect("right moves up to the wall", n_right, 8);
+		b_right <= '0';
+		Tap(b_right);                               -- refused at the wall ...
+		Tap(b_left);
+		Hold_ticks(10);
+		Expect("right moves after a refused press", n_right, 8);  -- ... and not done later
+		Expect("left moves", n_left, 4);
+
+		-- Lock the square, then rotate the T (first preview after reset)
+		b_down <= '1';
+		wait until n_merge = 1 for 400 * TICK * CLK_PERIOD;
+		b_down <= '0';
+		Expect("locks", n_merge, 1);
+		n := n_down;                                -- on the top row the T has no room
+		wait until n_down = n + 2 for 200 * TICK * CLK_PERIOD;   -- to rotate
+		Tap(b_rotate);
+		Expect("rotations for one press", n_rot, 1);
+		n := n_left;
+		wait until falling_edge(clock);
+		b_rotate <= '1'; b_left <= '1';             -- same clock: both must happen
+		Hold_ticks(4);
+		b_rotate <= '0'; b_left <= '0';
+		Expect("rotations (rotate + left)", n_rot, 2);
+		Expect("left moves (rotate + left)", n_left, n + 1);
+
+		if game_over = '1' then Fail("unexpected game over"); end if;
+
+		running <= false;
+		if errors = 0 then
+			report "tb_Tetris_Gamepad: PASS" severity note;
+		else
+			report "tb_Tetris_Gamepad: FAIL with " & integer'image(errors) & " errors" severity failure;
+		end if;
+		finish;
+	end process;
+
+end architecture;

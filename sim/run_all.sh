@@ -10,6 +10,7 @@ FLAGS=(--std=08 --workdir="$WORK")
 # Testbench support packages, analysed after the design.
 TB_PACKAGES=(
 	sim/tb_tetris_model.vhd
+	sim/hc165_model.vhd
 )
 
 # Design sources in compile order (same list as the .qsf).
@@ -17,6 +18,9 @@ SOURCES=(
 	vga_package.vhd
 	tetris_package.vhd
 	Synchroniser.vhd
+	Shift_Reader.vhd
+	Auto_Repeat.vhd
+	Input_Unit.vhd
 	VGA_Timing.vhd
 	Tetris_Datapath.vhd
 	Random_Shape.vhd
@@ -28,6 +32,7 @@ SOURCES=(
 # Testbenches: file in sim/ and top entity name. Image dumps go to sim/out/.
 TESTBENCHES=(
 	tb_Synchroniser
+	tb_Input_Unit
 	tb_Random_Shape
 	tb_VGA_Timing
 	tb_Tetris_View
@@ -37,6 +42,7 @@ TESTBENCHES=(
 	tb_Tetris_Controller
 	tb_Tetris_Controller_rows
 	tb_Tetris_Game
+	tb_Tetris_Gamepad
 	tb_Tetris_Random_Play
 	tb_Tetris_DE2_70
 )

@@ -22,3 +22,8 @@ derive_clock_uncertainty
 # (it needs 0.2 ns and 1.5 ns at 3.3 V).
 set_false_path -from [get_ports {KEY[*] SW[*]}]
 set_false_path -to [get_ports {VGA_*}]
+
+# Gamepad: 1 us steps, DATA read at least 1 us after the edge that produced it
+# and synchronised in logic, so these pins are not timed against CLOCK_50.
+set_false_path -from [get_ports {GAMEPAD_DATA}]
+set_false_path -to [get_ports {GAMEPAD_CLK GAMEPAD_LOAD_N}]

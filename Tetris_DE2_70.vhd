@@ -18,12 +18,16 @@ use work.vga_package.all;
 -- 1.5 pixels (60 ns) after they leave the FPGA, while HSYNC and VSYNC go
 -- straight to the connector: they are delayed by the same 60 ns here.
 --
--- Temporary inputs (task 15), until the gamepad Input_Unit:
---   KEY3 = left, KEY2 = down (faster fall), KEY1 = right, KEY0 = rotate,
+-- Inputs, through Input_Unit (Step 13). SW15 selects them:
+--   SW15 down = the KEY buttons, SW15 up = the gamepad (74HC165 on the
+--   GPIO_0 header: GAMEPAD_DATA, GAMEPAD_CLK, GAMEPAD_LOAD_N).
+--   KEY buttons: KEY3 = left, KEY2 = down (faster fall), KEY1 = right, KEY0 = rotate,
 --   all active low, through a 2-flop synchroniser. The Controller acts on
 --   them only on its move_time pulse (every 100 ms): left, right and down
 --   act while held; rotate acts once per press (edge detected in the
 --   Controller).
+--   Gamepad: left and right move once per press, then repeat every 50 ms
+--   after 200 ms; down and rotate as above; a press acts within 10 ms.
 --   SW17 = global reset (up = reset).
 --   SW16 = video test pattern (up = colour bars instead of the game; the
 --          game keeps running underneath). For checking the monitor and
@@ -35,6 +39,10 @@ entity Tetris_DE2_70 is
 		CLOCK_50            : in  std_logic;
 		KEY                 : in  std_logic_vector(3 downto 0);
 		SW                  : in  std_logic_vector(17 downto 0);
+
+		GAMEPAD_DATA        : in  std_logic;   -- 74HC165 Q7
+		GAMEPAD_CLK         : out std_logic;   -- 74HC165 CP
+		GAMEPAD_LOAD_N      : out std_logic;   -- 74HC165 SH/LD
 
 		VGA_R               : out std_logic_vector(9 downto 0);
 		VGA_G               : out std_logic_vector(9 downto 0);
@@ -66,8 +74,9 @@ architecture RTL of Tetris_DE2_70 is
 	signal view_color         : color_type;
 	signal pattern_color_r    : color_type;
 	signal pixel_color        : color_type;
-	signal sw_sync            : std_logic_vector(0 downto 0);   -- SW16, synchronised
+	signal sw_sync            : std_logic_vector(1 downto 0);   -- SW16 & SW15, synchronised
 	signal test_pattern_on    : std_logic;
+	signal gamepad_on         : std_logic;
 	signal hs_d               : std_logic;
 	signal vs_d               : std_logic;
 	signal active_d           : std_logic;
@@ -82,11 +91,12 @@ architecture RTL of Tetris_DE2_70 is
 
 	-- Game
 	signal time_10ms          : std_logic;
-	signal key_sync           : std_logic_vector(3 downto 0);
 	signal button_left        : std_logic;
 	signal button_right       : std_logic;
 	signal button_down        : std_logic;
 	signal button_rotate      : std_logic;
+	signal repeat_left        : std_logic;
+	signal repeat_right       : std_logic;
 	signal rotate             : std_logic;
 	signal can_move_left      : std_logic;
 	signal can_move_right     : std_logic;
@@ -152,23 +162,37 @@ begin
 
 	clock <= CLOCK_50;
 
-	-- Push buttons: synchronise, then invert (they are active low).
-	key_synchroniser : entity work.Synchroniser
-		generic map (WIDTH => 4)
-		port map (CLOCK => clock, D => KEY, Q => key_sync);
+	-- KEY buttons or gamepad -> BUTTON_* and REPEAT_* for the Controller.
+	inputs : entity work.Input_Unit
+		port map (
+			CLOCK          => clock,
+			RESET_N        => RESET_N,
+			TIME_10MS      => time_10ms,
+			GAMEPAD_ON     => gamepad_on,
+			KEY            => KEY,
+			GAMEPAD_DATA   => GAMEPAD_DATA,
+			GAMEPAD_CLK    => GAMEPAD_CLK,
+			GAMEPAD_LOAD_N => GAMEPAD_LOAD_N,
+			BUTTON_LEFT    => button_left,
+			BUTTON_RIGHT   => button_right,
+			BUTTON_DOWN    => button_down,
+			BUTTON_ROTATE  => button_rotate,
+			BUTTON_DROP    => open,
+			BUTTON_HOLD    => open,
+			BUTTON_START   => open,
+			REPEAT_LEFT    => repeat_left,
+			REPEAT_RIGHT   => repeat_right
+		);
 
-	button_left   <= not key_sync(3);
-	button_down   <= not key_sync(2);
-	button_right  <= not key_sync(1);
-	button_rotate <= not key_sync(0);
-
-	-- SW16: test pattern select (a slide switch, so no debounce is needed;
-	-- a change takes effect on the next pixel, possibly mid-frame).
+	-- SW16: test pattern select, SW15: gamepad select (slide switches, so no
+	-- debounce is needed; SW16 takes effect on the next pixel, possibly
+	-- mid-frame).
 	switch_synchroniser : entity work.Synchroniser
-		generic map (WIDTH => 1)
-		port map (CLOCK => clock, D => SW(16 downto 16), Q => sw_sync);
+		generic map (WIDTH => 2)
+		port map (CLOCK => clock, D => SW(16 downto 15), Q => sw_sync);
 
-	test_pattern_on <= sw_sync(0);
+	test_pattern_on <= sw_sync(1);
+	gamepad_on      <= sw_sync(0);
 
 
 	reset_sync : process(clock)
@@ -311,6 +335,9 @@ begin
 			BUTTON_RIGHT    => button_right,
 			BUTTON_DOWN     => button_down,
 			BUTTON_ROTATE   => button_rotate,
+			GAMEPAD_ON      => gamepad_on,
+			REPEAT_LEFT     => repeat_left,
+			REPEAT_RIGHT    => repeat_right,
 			CAN_MOVE_LEFT   => can_move_left,
 			CAN_MOVE_RIGHT  => can_move_right,
 			CAN_MOVE_DOWN   => can_move_down,
