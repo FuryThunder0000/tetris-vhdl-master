@@ -139,7 +139,7 @@ package tetris_package is
 
 	-- 5 x 7 font for the screen text (Step 14). Bit 4 of a row is the
 	-- leftmost pixel. Codes 0..9 are the digits.
-	subtype  char_code_type   is integer range 0 to 18;
+	subtype  char_code_type   is integer range 0 to 21;
 	constant CHAR_N           : char_code_type := 10;
 	constant CHAR_E           : char_code_type := 11;
 	constant CHAR_X           : char_code_type := 12;
@@ -148,7 +148,10 @@ package tetris_package is
 	constant CHAR_C           : char_code_type := 15;
 	constant CHAR_O           : char_code_type := 16;
 	constant CHAR_R           : char_code_type := 17;
-	constant CHAR_SPACE       : char_code_type := 18;
+	constant CHAR_P           : char_code_type := 18;
+	constant CHAR_A           : char_code_type := 19;
+	constant CHAR_U           : char_code_type := 20;
+	constant CHAR_SPACE       : char_code_type := 21;
 	constant FONT_COLUMNS     : positive := 5;
 	constant FONT_ROWS        : positive := 7;
 	subtype  font_row_type    is std_logic_vector(FONT_COLUMNS-1 downto 0);
@@ -174,6 +177,9 @@ package tetris_package is
 		("01110", "10001", "10000", "10000", "10000", "10001", "01110"),   -- C
 		("01110", "10001", "10001", "10001", "10001", "10001", "01110"),   -- O
 		("11110", "10001", "10001", "11110", "10100", "10010", "10001"),   -- R
+		("11110", "10001", "10001", "11110", "10000", "10000", "10000"),   -- P
+		("01110", "10001", "10001", "11111", "10001", "10001", "10001"),   -- A
+		("10001", "10001", "10001", "10001", "10001", "10001", "01110"),   -- U
 		("00000", "00000", "00000", "00000", "00000", "00000", "00000")    -- space
 	);
 

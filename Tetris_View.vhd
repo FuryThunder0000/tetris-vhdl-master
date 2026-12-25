@@ -21,7 +21,8 @@ use work.vga_package.all;
 --   board blocks (stick moved right one cell, square right and down one,
 --   the others down one, so they sit near the middle);
 --   "SCORE" label, y = 136;
---   6 score digits, y = 160.
+--   6 score digits, y = 160;
+--   "PAUSE" label, y = 328, only while PAUSED = '1' (Step 13).
 --   Text: 5 x 7 font from tetris_package drawn at 2x, one character every
 --   12 px; labels white, digits yellow.
 --
@@ -54,6 +55,7 @@ entity Tetris_View is
 
 		-- From Tetris_Controller
 		GAME_OVER      : in  std_logic;
+		PAUSED         : in  std_logic := '0';
 		NEXT_PIECE     : in  piece_type;   -- block coordinates before the spawn offset
 		SCORE          : in  score_type;
 
@@ -93,10 +95,12 @@ architecture RTL of Tetris_View is
 	constant LINE_NEXT_Y    : integer := 8;
 	constant LINE_SCORE_Y   : integer := 136;
 	constant LINE_DIGITS_Y  : integer := 160;
+	constant LINE_PAUSE_Y   : integer := 328;
 	constant LINE_NONE      : integer := 0;
 	constant LINE_NEXT      : integer := 1;
 	constant LINE_SCORE     : integer := 2;
 	constant LINE_DIGITS    : integer := 3;
+	constant LINE_PAUSE     : integer := 4;
 
 	signal   p_hcell        : integer range 0 to P_OUTSIDE;    -- preview: like h_cell / v_cell
 	signal   p_hsub         : integer range 0 to BLOCK_SIZE-1;
@@ -104,7 +108,7 @@ architecture RTL of Tetris_View is
 	signal   p_vsub         : integer range 0 to BLOCK_SIZE-1;
 	signal   t_char         : integer range 0 to TEXT_CHARS;   -- TEXT_CHARS = past the text
 	signal   t_hsub         : integer range 0 to CHAR_WIDTH-1;
-	signal   t_line         : integer range LINE_NONE to LINE_DIGITS;
+	signal   t_line         : integer range LINE_NONE to LINE_PAUSE;
 	signal   t_vsub         : integer range 0 to CHAR_HEIGHT-1;
 
 	-- Character at position index of a text line.
@@ -134,6 +138,15 @@ architecture RTL of Tetris_View is
 				else
 					return CHAR_SPACE;
 				end if;
+			when LINE_PAUSE =>
+				case index is
+					when 0 => return CHAR_P;
+					when 1 => return CHAR_A;
+					when 2 => return CHAR_U;
+					when 3 => return CHAR_S;
+					when 4 => return CHAR_E;
+					when others => return CHAR_SPACE;
+				end case;
 			when others =>
 				return CHAR_SPACE;
 		end case;
@@ -249,6 +262,9 @@ begin
 					elsif (PIXEL_Y = LINE_DIGITS_Y - 1) then
 						t_line <= LINE_DIGITS;
 						t_vsub <= 0;
+					elsif (PIXEL_Y = LINE_PAUSE_Y - 1) then
+						t_line <= LINE_PAUSE;
+						t_vsub <= 0;
 					elsif (t_line /= LINE_NONE) then
 						if (t_vsub = CHAR_HEIGHT-1) then
 							t_line <= LINE_NONE;
@@ -308,7 +324,7 @@ begin
 
 				-- Text: glyph pixel (t_hsub / 2, t_vsub / 2) of the character
 				text_on := false;
-				if (t_line /= LINE_NONE and t_char < TEXT_CHARS
+				if (t_line /= LINE_NONE and (t_line /= LINE_PAUSE or PAUSED = '1') and t_char < TEXT_CHARS
 				    and t_hsub < FONT_COLUMNS * FONT_SCALE and t_vsub < FONT_ROWS * FONT_SCALE) then
 					glyph    := FONT(Char_at(t_line, t_char, SCORE));
 					font_row := t_vsub / FONT_SCALE;

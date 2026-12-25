@@ -19,6 +19,8 @@ entity Tetris_Controller is
 		GAMEPAD_ON      : in  std_logic := '0';
 		REPEAT_LEFT     : in  std_logic := '0';
 		REPEAT_RIGHT    : in  std_logic := '0';
+		BUTTON_DROP     : in  std_logic := '0';
+		BUTTON_START    : in  std_logic := '0';   -- pause / resume
 		-- Connections with Tetris_Datapath
 		CAN_MOVE_LEFT   : in  std_logic;
 		CAN_MOVE_RIGHT  : in  std_logic;
@@ -38,6 +40,7 @@ entity Tetris_Controller is
 		NEW_PIECE_TYPE  : out piece_type;
 		-- Connections with the View
 		GAME_OVER       : out std_logic;
+		PAUSED          : out std_logic;
 		NEXT_PIECE_TYPE : out piece_type;   -- the piece the next NEW_PIECE will spawn
 		SCORE           : out score_type    -- 6 BCD digits, digit 0 = units
 	);
@@ -76,7 +79,9 @@ architecture RTL of Tetris_Controller is
 	signal   random_shape         : integer range 0 to 6;
 
 	-- Game state. ST_RESTART lasts one cycle, between CLEAR and NEW_PIECE.
-	type     game_state_type      is (ST_PLAYING, ST_GAME_OVER, ST_RESTART);
+	-- ST_DROP / ST_DROP_WAIT: hard drop, 2 cycles per row.
+	type     game_state_type      is (ST_PLAYING, ST_GAME_OVER, ST_RESTART,
+	                                  ST_DROP, ST_DROP_WAIT, ST_PAUSED);
 	signal   game_state           : game_state_type;
 	signal   spawn_check          : std_logic;   -- a piece was spawned, not checked yet
 	signal   any_button           : std_logic;
@@ -85,6 +90,9 @@ architecture RTL of Tetris_Controller is
 	signal   rotate_pending       : std_logic;   -- a rotate press waiting for action_time
 	signal   left_pending         : std_logic;   -- a REPEAT_LEFT pulse waiting for action_time
 	signal   right_pending        : std_logic;
+	signal   drop_prev            : std_logic;   -- BUTTON_DROP one cycle ago
+	signal   drop_pending         : std_logic;
+	signal   start_prev           : std_logic;   -- BUTTON_START one cycle ago
 
 	-- Step 14: next piece and score
 	signal   next_piece           : piece_type;  -- drawn one spawn in advance
@@ -99,7 +107,9 @@ begin
 
 	ROW_INDEX <= row_check_counter;
 	GAME_OVER <= '1' when (game_state = ST_GAME_OVER) else '0';
-	any_button <= BUTTON_LEFT or BUTTON_RIGHT or BUTTON_DOWN or BUTTON_ROTATE;
+	PAUSED    <= '1' when (game_state = ST_PAUSED) else '0';
+	any_button <= BUTTON_LEFT or BUTTON_RIGHT or BUTTON_DOWN or BUTTON_ROTATE
+	              or BUTTON_DROP or BUTTON_START;
 	
 	normal_fall_speed <= STANDARD_FALL_SPEED;
 	fall_speed        <= FAST_FALL_SPEED when (BUTTON_DOWN = '1')
@@ -107,7 +117,7 @@ begin
 				   
 				   
 	-- move_piece_down: one-cycle pulse every fall_speed ticks, one cycle
-	-- after the TIME_10MS tick.
+	-- after the TIME_10MS tick. The countdown stops during a pause.
 	TimedFall : process(CLOCK, RESET_N)
 	begin
 		if (RESET_N = '0') then
@@ -116,7 +126,7 @@ begin
 		elsif rising_edge(CLOCK) then
 			move_piece_down <= '0';
 			
-			if (TIME_10MS = '1') then
+			if (TIME_10MS = '1' and game_state /= ST_PAUSED) then
 				if (time_to_next_fall = 0) then
 					time_to_next_fall <= fall_speed - 1;
 					move_piece_down   <= '1';
@@ -189,6 +199,9 @@ begin
 	--                 action_time rotates if CAN_ROTATE = '1' and clears it
 	--                 either way (a refused rotation is dropped, not delayed).
 	--                 A press still pending when the piece locks is dropped.
+	--                 A drop press waits for an action_time with no other
+	--                 move to do, then goes to ST_DROP. A start press goes
+	--                 to ST_PAUSED at once.
 	--                 On the first tick after a spawn (once the row check is
 	--                 idle), the spawn is blocked if the new piece cannot
 	--                 fall (CAN_MOVE_DOWN = '0') or sits on filled cells
@@ -200,10 +213,34 @@ begin
 	--                 press of any button (rising edge, so a button still held
 	--                 from the game does not count) issues CLEAR.
 	--   ST_RESTART:   NEW_PIECE on the cleared board, back to ST_PLAYING.
+	--   ST_DROP:      MOVE_DOWN if possible, then ST_DROP_WAIT for one cycle
+	--                 (the Datapath updates the CAN_* flags) and back here;
+	--                 if not, lock at once and go to ST_PLAYING. At most 40
+	--                 cycles (0.8 us), so the fall looks instantaneous.
+	--   ST_PAUSED:    no gravity, no moves, no spawn check; only a new press
+	--                 of start resumes, or GAMEPAD_ON = '0' (the KEY buttons
+	--                 have no start). Other presses are forgotten.
 	Controller_RTL : process (CLOCK, RESET_N)
 		variable rotate_press : std_logic;   -- BUTTON_ROTATE went from 0 to 1
 		variable want_left    : std_logic;
 		variable want_right   : std_logic;
+		variable drop_press   : std_logic;
+		variable start_press  : std_logic;
+
+		-- The falling piece joins the board and the next one spawns.
+		procedure Lock_piece is
+		begin
+			MERGE           <= '1';
+			NEW_PIECE       <= '1';
+			NEW_PIECE_TYPE  <= next_piece;
+			next_piece      <= random_piece;
+			row_check_req   <= '1';
+			spawn_check     <= '1';
+			rotate_pending  <= '0';   -- the presses were for the locked piece
+			left_pending    <= '0';
+			right_pending   <= '0';
+			drop_pending    <= '0';
+		end procedure;
 	begin
 		if (RESET_N = '0') then
 			CLEAR           <= '0';
@@ -223,6 +260,9 @@ begin
 			rotate_pending  <= '0';
 			left_pending    <= '0';
 			right_pending   <= '0';
+			drop_prev       <= '1';
+			drop_pending    <= '0';
+			start_prev      <= '1';
 		elsif rising_edge(CLOCK) then
 			CLEAR           <= '0';
 			MERGE           <= '0';
@@ -235,6 +275,10 @@ begin
 			any_button_prev <= any_button;
 			rotate_prev     <= BUTTON_ROTATE;
 			rotate_press    := BUTTON_ROTATE and not rotate_prev;
+			drop_prev       <= BUTTON_DROP;
+			drop_press      := BUTTON_DROP and not drop_prev;
+			start_prev      <= BUTTON_START;
+			start_press     := BUTTON_START and not start_prev;
 
 			if (GAMEPAD_ON = '1') then
 				want_left   := left_pending;
@@ -258,6 +302,9 @@ begin
 					if (REPEAT_RIGHT = '1') then
 						right_pending  <= '1';
 					end if;
+					if (drop_press = '1') then
+						drop_pending   <= '1';
+					end if;
 
 					-- Blocked-spawn check, on the tick itself (the fall and move
 					-- pulses come 1 and 3 cycles after the tick). Until it is done
@@ -265,7 +312,12 @@ begin
 					-- lock comes 1 cycle after the spawn, and a move or rotation
 					-- applied before the check could hide a blocked spawn or make
 					-- a free spawn look blocked (found by tb_Tetris_Random_Play).
-					if (spawn_check = '1') then
+					if (start_press = '1') then
+						-- A fall due in this very cycle is skipped; the piece
+						-- falls again one period after the pause.
+						game_state <= ST_PAUSED;
+
+					elsif (spawn_check = '1') then
 						if (TIME_10MS = '1' and row_check_state = IDLE) then
 							spawn_check <= '0';
 							if (CAN_MOVE_DOWN = '0' or PIECE_OVERLAPS = '1') then
@@ -277,15 +329,7 @@ begin
 						if (CAN_MOVE_DOWN = '1') then
 							MOVE_DOWN       <= '1';
 						else
-							MERGE           <= '1';
-							NEW_PIECE       <= '1';
-							NEW_PIECE_TYPE  <= next_piece;
-							next_piece      <= random_piece;
-							row_check_req   <= '1';
-							spawn_check     <= '1';
-							rotate_pending  <= '0';   -- the presses were for the locked piece
-							left_pending    <= '0';
-							right_pending   <= '0';
+							Lock_piece;
 						end if;
 					elsif (action_time = '1') then
 						-- The pending press is used now, rotated or refused; a
@@ -301,6 +345,9 @@ begin
 								MOVE_LEFT  <= '1';
 							elsif (want_right = '1' and CAN_MOVE_RIGHT = '1') then
 								MOVE_RIGHT <= '1';
+							elsif (drop_pending = '1') then
+								drop_pending <= '0';
+								game_state   <= ST_DROP;
 							end if;
 						end if;
 					end if;
@@ -309,6 +356,7 @@ begin
 					rotate_pending <= '0';   -- a restart press does not move the new piece
 					left_pending   <= '0';
 					right_pending  <= '0';
+					drop_pending   <= '0';
 					if (any_button = '1' and any_button_prev = '0') then
 						CLEAR      <= '1';
 						game_state <= ST_RESTART;
@@ -320,6 +368,27 @@ begin
 					next_piece     <= random_piece;
 					spawn_check    <= '1';
 					game_state     <= ST_PLAYING;
+
+				when ST_DROP =>
+					if (CAN_MOVE_DOWN = '1') then
+						MOVE_DOWN  <= '1';
+						game_state <= ST_DROP_WAIT;
+					else
+						Lock_piece;
+						game_state <= ST_PLAYING;
+					end if;
+
+				when ST_DROP_WAIT =>
+					game_state     <= ST_DROP;
+
+				when ST_PAUSED =>
+					rotate_pending <= '0';
+					left_pending   <= '0';
+					right_pending  <= '0';
+					drop_pending   <= '0';
+					if (start_press = '1' or GAMEPAD_ON = '0') then
+						game_state <= ST_PLAYING;
+					end if;
 
 			end case;
 		end if;

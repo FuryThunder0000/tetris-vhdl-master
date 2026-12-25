@@ -23,6 +23,7 @@ use work.vga_package.all;
 -- "SCORE" at (240, 136), six digits at (240, 160); 5 x 7 font at 2x, one
 -- character every 12 px. Frame 0 shows an L and score 123456, frame 1 a
 -- stick and 789000 (every digit drawn once).
+-- Step 13: "PAUSE" at (240, 328), only while PAUSED = '1' (frame 0).
 -- COLOR is expected exactly one pixel after PIXEL_X / PIXEL_Y.
 -- The first frame is also written to sim/out/tb_Tetris_View.ppm.
 
@@ -44,6 +45,7 @@ architecture Sim of tb_Tetris_View is
 	signal cell_content : board_cell_type;
 	signal color        : color_type;
 	signal game_over    : std_logic := '0';
+	signal paused       : std_logic := '0';
 	signal next_piece   : piece_type := PIECE_L;
 	signal score        : score_type := SCORE_ZERO;
 
@@ -71,6 +73,8 @@ architecture Sim of tb_Tetris_View is
 			when 'X' => return CHAR_X;  when 'T' => return CHAR_T;
 			when 'S' => return CHAR_S;  when 'C' => return CHAR_C;
 			when 'O' => return CHAR_O;  when 'R' => return CHAR_R;
+			when 'P' => return CHAR_P;  when 'A' => return CHAR_A;
+			when 'U' => return CHAR_U;
 			when '0' to '9' => return character'pos(c) - character'pos('0');
 			when others => return CHAR_SPACE;
 		end case;
@@ -98,7 +102,7 @@ architecture Sim of tb_Tetris_View is
 	end function;
 
 	function Panel_color(px : natural; py : natural; border : color_type;
-	                     np : piece_type; sc : score_type) return color_type is
+	                     np : piece_type; sc : score_type; pause : std_logic) return color_type is
 		variable c, r, sx, sy, co, ro : integer;
 	begin
 		if ((px = 240 or px = 320) and py >= 32 and py <= 112)
@@ -123,6 +127,9 @@ architecture Sim of tb_Tetris_View is
 		if Text_lit("NEXT", px, py, 8) or Text_lit("SCORE", px, py, 136) then
 			return COLOR_WHITE;
 		end if;
+		if pause = '1' and Text_lit("PAUSE", px, py, 328) then
+			return COLOR_WHITE;
+		end if;
 		if Text_lit(Score_text(sc), px, py, 160) then
 			return COLOR_YELLOW;
 		end if;
@@ -131,7 +138,7 @@ architecture Sim of tb_Tetris_View is
 
 	-- Reference: colour of pixel (px, py) in the visible area.
 	function Expected_color(px : natural; py : natural; border : color_type;
-	                        np : piece_type; sc : score_type) return color_type is
+	                        np : piece_type; sc : score_type; pause : std_logic) return color_type is
 		constant L : natural := 8;    -- LEFT_MARGIN
 		constant T : natural := 8;    -- TOP_MARGIN
 		constant S : natural := 20;   -- BLOCK_SIZE
@@ -153,7 +160,7 @@ architecture Sim of tb_Tetris_View is
 			end if;
 		end if;
 		if px > R then
-			return Panel_color(px, py, border, np, sc);
+			return Panel_color(px, py, border, np, sc, pause);
 		end if;
 		return COLOR_BLACK;
 	end function;
@@ -191,7 +198,7 @@ begin
 			CLOCK => clock, RESET_N => reset_n, PIXEL_TICK => pixel_tick,
 			PIXEL_X => x, PIXEL_Y => y, ACTIVE => active,
 			QUERY_CELL => query_cell, CELL_CONTENT => cell_content,
-			GAME_OVER => game_over, NEXT_PIECE => next_piece, SCORE => score, COLOR => color
+			GAME_OVER => game_over, PAUSED => paused, NEXT_PIECE => next_piece, SCORE => score, COLOR => color
 		);
 
 	-- Board model: combinational answer, like the Datapath's CellQuery.
@@ -246,11 +253,13 @@ begin
 			-- Frame 1: GAME_OVER = '1' (white outline).
 			if frame = 0 then
 				game_over  <= '0';
+				paused     <= '1';
 				border     := COLOR_RED;
 				next_piece <= PIECE_L;
 				score      <= SCORE_A;
 			else
 				game_over  <= '1';
+				paused     <= '0';
 				border     := COLOR_WHITE;
 				next_piece <= PIECE_STICK;
 				score      <= SCORE_B;
@@ -267,7 +276,7 @@ begin
 
 				-- COLOR now belongs to the pixel presented on the previous tick.
 				if prev_active = '1' then
-					exp := Expected_color(prev_x, prev_y, border, next_piece, score);
+					exp := Expected_color(prev_x, prev_y, border, next_piece, score, paused);
 					if color /= exp then
 						errors := errors + 1;
 						if errors <= 10 then
