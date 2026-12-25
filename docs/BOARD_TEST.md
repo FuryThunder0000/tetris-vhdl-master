@@ -21,8 +21,8 @@ Steps from the DE2-70 user manual, section 5 ("Configuring the FPGA in JTAG Mode
    adapter connected.
 2. **RUN/PROG switch** (left edge of the board) on **RUN**. PROG is only for writing the
    EPCS16 flash, which this test does not do.
-3. Switches: **SW17 down** (run), **SW16 up** (test pattern first). The other switches
-   are not used.
+3. Switches: **SW17 down** (run), **SW16 up** (test pattern first). **SW15 down** (KEY
+   buttons). The other switches are not used.
 4. Power on. The board starts its factory demo; that is normal.
 5. Program, either way:
    - Quartus: Tools > Programmer, Hardware Setup > USB-Blaster, Mode JTAG, Add File
@@ -100,7 +100,37 @@ The keys are read every 100 ms: one short press = one step, a held key repeats e
 | 6.1 | SW17 up: the game stops and the monitor loses the signal (no syncs during reset) | |
 | 6.2 | SW17 down: the picture comes back and a new game starts with a magenta square | |
 
-## 7. If something is wrong
+## 7. Gamepad (Step 13)
+
+Wire it with the **board powered off**. Pin numbers are those of the 40-pin header J4
+(GPIO_0), Figure 5.11 of the user manual:
+
+| Gamepad J1 | Signal | Header J4 pin |
+|---|---|---|
+| 1 | 3V3 | 29 |
+| 2 | GND | 30 |
+| 3 | DATA | 31 |
+| 4 | CLK | 33 |
+| 5 | LOAD | 35 |
+
+- **Pin 11 of the header is 5 V.** Never connect it to the gamepad.
+- Jumper **JP1** must short pins **5-6** (3.3 V, Table 5.7): it sets the voltage of the
+  header's signals.
+- Before connecting, check with a meter that pin 29 gives 3.3 V.
+
+Start in KEY mode (SW15 down), then flip **SW15 up**.
+
+| # | Check | Result |
+|---|---|---|
+| 7.1 | With no button pressed, the piece only falls: no move, no rotation | |
+| 7.2 | Left and Right: a short press moves one column; held, the piece starts to slide after about 0.2 s | |
+| 7.3 | Rotate turns the piece once per press; Down makes it fall faster | |
+| 7.4 | Drop: the piece is at the bottom at once and the next one appears | |
+| 7.5 | Hold: the piece goes to the HOLD box and another one appears; a second press does nothing until a piece has locked | |
+| 7.6 | Start: PAUSE appears and the piece stops; Start again resumes | |
+| 7.7 | After a game over, any button (not Spare) starts a new game with an empty HOLD box | |
+
+## 8. If something is wrong
 
 | Symptom | What to send back |
 |---|---|
@@ -110,4 +140,6 @@ The keys are read every 100 ms: one short press = one step, a held key repeats e
 | Sparkles or noise | Where on the screen (bars, checkerboard, game blocks) and a close-up photo |
 | A key does the wrong action | Which key does what |
 | More than one step per short press, or moves by themselves | Which key, and how often |
+| Gamepad: moves by itself, or everything pressed at once | Are DATA, CLK and LOAD on pins 31, 33, 35? Is JP1 on 5-6? A scope picture of the three lines helps |
+| Gamepad: one button does another's action | Which button does what (a wrong input of the 74HC165) |
 | Game over too early or never | A photo of the board at that moment |

@@ -2,7 +2,8 @@
 
 A Tetris game written entirely in hardware (VHDL, no processor, no software) for the
 Terasic **DE2-70** board (Altera Cyclone II **EP2C70F896C6**). The game drives a VGA
-monitor at 640 x 480 @ 60 Hz and is played with the board's push buttons.
+monitor at 640 x 480 @ 60 Hz and is played with the board's push buttons or a custom
+8-button gamepad.
 
 This is a modified version of **[tetris-vhdl](https://github.com/primiano/tetris-vhdl)**
 by **Primiano Tucci**, written for the Terasic DE1 board. See [Credits and license](#credits-and-license).
@@ -16,16 +17,19 @@ by **Primiano Tucci**, written for the Terasic DE1 board. See [Credits and licen
   game when blocked, and restart.
 - **Screen extras (Step 14):** the next piece and the score are drawn on the screen,
   to the right of the board.
+- **Gamepad (Step 13):** the design reads an 8-button gamepad through a 74HC165 shift
+  register, and adds hard drop, hold and pause. Tested in simulation only.
 - **Compile:** compiles cleanly with Quartus II 13.0 SP1 for the EP2C70F896C6.
-  - Resources: 6,043 LEs (9 %), no memory blocks.
-  - Fmax: 67.06 MHz (50 MHz needed); worst setup slack 5.088 ns.
+  - Resources: 6,304 LEs (9 %), no memory blocks.
+  - Fmax: 60.31 MHz (50 MHz needed); worst setup slack 3.420 ns.
 - **Simulation:** all 14 self-checking testbenches pass in GHDL.
 - **Not done yet:**
-  - The test on the real board: the board isn't connected yet. The procedure is in
-    [docs/BOARD_TEST.md](docs/BOARD_TEST.md).
-  - The gamepad input unit (Phase 3).
+  - The test of the gamepad on the real board. Wiring and procedure are in
+    [docs/BOARD_TEST.md](docs/BOARD_TEST.md), section 7.
 
-## Controls (temporary, until the gamepad)
+## Controls
+
+SW15 selects the inputs: down = KEY buttons, up = gamepad.
 
 | Input | Action |
 |---|---|
@@ -34,8 +38,20 @@ by **Primiano Tucci**, written for the Terasic DE1 board. See [Credits and licen
 | KEY2 (held) | Fall faster |
 | KEY0 | Rotate clockwise (once per press) |
 | Any KEY after game over | Start a new game |
+| SW15 up | Play with the gamepad (down = KEY buttons) |
 | SW17 up | Reset (down = run) |
 | SW16 up | Colour-bar test pattern (down = game) |
+
+| Gamepad button | Action |
+|---|---|
+| Left, Right | One column per press; held, repeats every 50 ms after 200 ms |
+| Down (held) | Fall faster |
+| Drop | Fall to the bottom and lock at once |
+| Rotate | Rotate clockwise (once per press) |
+| Hold | Swap the falling piece with the held one (once per piece) |
+| Start | Pause / resume |
+| Spare | Not used |
+| Any of the first seven after game over | Start a new game |
 
 ## Building
 
@@ -63,17 +79,20 @@ bash sim/run_all.sh
 
 - **`sim/run_all.sh`** analyses the design and runs every self-checking testbench, which
   takes about a minute.
-- **`sim/screenshots.sh`** plays a scripted game and saves five 640 x 480 frames of the
+- **`sim/screenshots.sh`** plays a scripted game and saves six 640 x 480 frames of the
   real View's output as PNG files. It isn't part of the regression run.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `Tetris_DE2_70.vhd` | Top level: clock enables, reset, button synchronisers, video output to the ADV7123 DAC |
-| `Tetris_Controller.vhd` | Game FSM: fall and move timers, row check, game over and restart, next piece, score |
+| `Tetris_DE2_70.vhd` | Top level: clock enables, reset, input selection, video output to the ADV7123 DAC |
+| `Input_Unit.vhd` | Player inputs: KEY buttons or gamepad (SW15) |
+| `Shift_Reader.vhd` | Reads the 8 gamepad buttons from the 74HC165, once per ms |
+| `Auto_Repeat.vhd` | Press, delay, repeat timing for the gamepad's left and right |
+| `Tetris_Controller.vhd` | Game FSM: fall and move timers, row check, game over and restart, next piece, score, hard drop, hold, pause |
 | `Tetris_Datapath.vhd` | Board registers, falling piece, collision and rotation checks, `QUERY_CELL` |
-| `Tetris_View.vhd` | Pixel-scan renderer: (x, y) to cell to colour; next-piece box and score text |
+| `Tetris_View.vhd` | Pixel-scan renderer: (x, y) to cell to colour; next-piece and hold boxes, text |
 | `VGA_Timing.vhd` | 640 x 480 @ 60 Hz sync and pixel counters |
 | `Random_Shape.vhd` | 16-bit LFSR piece generator |
 | `Synchroniser.vhd` | 2-flip-flop input synchroniser |
@@ -155,12 +174,23 @@ The original MVC structure, entity names and signal names are kept. What changed
 - Both are drawn by the View as the beam scans, like the board: no framebuffer, no
   extra pins. The text uses a small 5 x 7 font stored in `tetris_package`.
 
+### Gamepad (new)
+
+- **Reading:** the 8 buttons come in over three wires (LOAD, CLK, DATA) from a 74HC165,
+  scanned every millisecond with clock enables only: no extra clock domain.
+- **Moves:** a press acts within about 10 ms, and left and right auto-repeat. The KEY
+  buttons behave exactly as before.
+- **New functions:** hard drop, hold (with a box on the screen) and pause. They are on
+  the gamepad only, since the board has just four KEY buttons.
+
 ### Verification and documentation (new)
 
 - **Testbenches:** 14 self-checking GHDL testbenches cover every module and the whole
   top level.
   - The top-level test uses a model of the ADV7123 DAC.
-  - One testbench plays 100 complete games against a reference model.
+  - One testbench plays 100 complete games against a reference model, once with the
+    KEY buttons and once in gamepad mode.
+  - The gamepad tests use a model of the 74HC165.
 - **Documentation in `docs/`:**
   - [INTERFACE.md](docs/INTERFACE.md): ports, clocks and signal flow;
   - [MIGRATION.md](docs/MIGRATION.md): step-by-step record, decisions, results;

@@ -1,6 +1,6 @@
 # Interface reference (DE2-70, pixel-scan video)
 
-Derived from the source on branch `step-12-freeze`. It describes the design as it is
+Derived from the source on branch `step-13-gamepad`. It describes the design as it is
 now; the original DE1 design is described in `legacy/INTERFACE_DE1.md`, and
 `docs/MIGRATION.md` records how one became the other.
 
@@ -19,7 +19,7 @@ simulated screens) is `docs/Tetris_DE2_70_block_diagram.pdf` (same script, `.pdf
                  SW17 ──► reset_sync ──► RESET_N (all blocks)
  CLOCK_50 ──────────────────────────────► clock  (all blocks, the only clock)
 
- KEY[3:0] ──► Synchroniser ──► BUTTON_* ──► Tetris_Controller ◄── TIME_10MS ── timegen
+ KEY[3:0], 74HC165 ──► Input_Unit ──► BUTTON_*, REPEAT_* ──► Tetris_Controller ◄── TIME_10MS ── timegen
                                                │  ▲      │
                           MOVE_*, ROTATE, MERGE,  │  CAN_*, ROW_IS_COMPLETE
               REMOVE_ROW, ROW_INDEX, NEW_PIECE(_TYPE), CLEAR
@@ -30,7 +30,8 @@ simulated screens) is `docs/Tetris_DE2_70_block_diagram.pdf` (same script, `.pdf
  pixel_clock ── pixel_tick ──► VGA_Timing ──► Tetris_View ──► COLOR
                                   │ x, y, ACTIVE               │
                                   │ HS, VS, ACTIVE             ▼
- SW16 ──► Synchroniser ───────────┼──────────► test pattern / View select
+ SW16, SW15 ──► Synchroniser (SW15 ──► GAMEPAD_ON: Input_Unit, Controller)
+ SW16 ────────────────────────────┼──────────► test pattern / View select
                                   ▼                            ▼
                           video_align ──► video_out ──► VGA_R/G/B, VGA_BLANK_N
                                                    └──► dac_sync_delay ──► VGA_HS, VGA_VS
@@ -64,7 +65,7 @@ simulated screens) is `docs/Tetris_DE2_70_block_diagram.pdf` (same script, `.pdf
 | `Spawn_position(piece)` | the piece with every column + `NEW_PIECE_OFFSET` (columns 3..5, rows 0..1, stick rows 0..3) | - |
 | `SCORE_DIGITS`, `bcd_digit_type`, `score_type` | 6; `integer range 0 to 9`; array `(0 to 5)` of digits, digit 0 = units | 24 |
 | `SCORE_ZERO`, `LOCK_HUNDREDS` | all digits 0; hundreds added per lock for 0..4 rows: `(0, 1, 3, 5, 8)` | constants |
-| `char_code_type`, `CHAR_N` .. `CHAR_SPACE` | `integer range 0 to 18`: 0..9 digits, then N E X T S C O R and space | 5 |
+| `char_code_type`, `CHAR_N` .. `CHAR_SPACE` | `integer range 0 to 24`: 0..9 digits, then N E X T S C O R P A U H L D and space | 5 |
 | `FONT` | 5 x 7 glyph per character code; bit 4 of a row is the leftmost pixel | constant |
 
 ## 3. Clock, reset and timing
@@ -79,7 +80,7 @@ simulated screens) is `docs/Tetris_DE2_70_block_diagram.pdf` (same script, `.pdf
 
 There are no derived or gated clocks: everything is `rising_edge(clock)` with clock
 enables. The `.sdc` declares `CLOCK_50` (20 ns) and `VGA_CLK` as a divide-by-2 generated
-clock on `vga_clk_r`, and makes the KEY/SW inputs and VGA outputs false paths (the inputs
+clock on `vga_clk_r`, and makes the KEY/SW and gamepad pins and the VGA outputs false paths (the inputs
 are synchronised in logic; the outputs leave through I/O registers with half a pixel of
 margin on each side of the DAC's latching edge).
 
@@ -93,7 +94,10 @@ Direction is from the entity's point of view.
 |---|---|---|---|---|
 | `CLOCK_50` | in | `std_logic` | 1 | 50 MHz oscillator |
 | `KEY` | in | `std_logic_vector(3 downto 0)` | 4 | push buttons, active low: KEY3 left, KEY2 down (faster fall), KEY1 right, KEY0 rotate |
-| `SW` | in | `std_logic_vector(17 downto 0)` | 18 | SW17 reset (up = reset), SW16 test pattern (up = colour bars); SW0..SW15 unused |
+| `SW` | in | `std_logic_vector(17 downto 0)` | 18 | SW17 reset (up = reset), SW16 test pattern (up = colour bars), SW15 inputs (up = gamepad); SW0..SW14 unused |
+| `GAMEPAD_DATA` | in | `std_logic` | 1 | 74HC165 Q7 |
+| `GAMEPAD_CLK` | out | `std_logic` | 1 | 74HC165 CP, registered, 500 kHz during a scan; an output only, it clocks nothing in the FPGA |
+| `GAMEPAD_LOAD_N` | out | `std_logic` | 1 | 74HC165 SH/LD, registered, active low |
 | `VGA_R`, `VGA_G`, `VGA_B` | out | `std_logic_vector(9 downto 0)` | 10 each | ADV7123 data; 4-bit colour expanded as `c & c & c(3 downto 2)` (0 -> 0, F -> 3FF) |
 | `VGA_HS`, `VGA_VS` | out | `std_logic` | 1 each | to the connector, active low, delayed 60 ns to match the DAC |
 | `VGA_CLK` | out | `std_logic` | 1 | ADV7123 CLOCK, 25 MHz |
@@ -104,8 +108,8 @@ Processes and instances:
 
 | Name | Role |
 |---|---|
-| `key_synchroniser` (`Synchroniser`, 4 bits) | KEY[3:0]; `button_* <= not key_sync(n)` |
-| `switch_synchroniser` (`Synchroniser`, 1 bit) | SW16 -> `test_pattern_on` |
+| `inputs` (`Input_Unit`) | KEY or gamepad -> `button_*`, `repeat_*` (section 4.8) |
+| `switch_synchroniser` (`Synchroniser`, 2 bits) | SW16 -> `test_pattern_on`, SW15 -> `gamepad_on` |
 | `reset_sync` | `reset_sync_reg <= not SW(17); RESET_N <= reset_sync_reg` |
 | `timegen` | `time_10ms` pulse every 500 000 cycles |
 | `pixel_clock` | `pixel_tick` and `vga_clk_r` toggles |
@@ -130,7 +134,10 @@ Video pipeline, in pixels after `VGA_Timing` presents a pixel on `PIXEL_X` / `PI
 |---|---|---|---|---|
 | `CLOCK`, `RESET_N` | in | `std_logic` | 1 each | top |
 | `TIME_10MS` | in | `std_logic` | 1 | top `timegen` |
-| `BUTTON_LEFT`, `BUTTON_RIGHT`, `BUTTON_DOWN`, `BUTTON_ROTATE` | in | `std_logic` | 1 each | top, active high, synchronised, levels. The Controller detects the press (rising edge) of `BUTTON_ROTATE` only |
+| `BUTTON_LEFT`, `BUTTON_RIGHT`, `BUTTON_DOWN`, `BUTTON_ROTATE` | in | `std_logic` | 1 each | `Input_Unit`, active high, synchronised, levels. The Controller detects the press (rising edge) of `BUTTON_ROTATE` |
+| `BUTTON_DROP`, `BUTTON_HOLD`, `BUTTON_START` | in | `std_logic` | 1 each | `Input_Unit`, levels, acts on the press; always `'0'` with the KEY buttons. Default `'0'` |
+| `GAMEPAD_ON` | in | `std_logic` | 1 | top (SW15). `'1'`: left and right follow `REPEAT_*`, and moves are done on every tick. Default `'0'` |
+| `REPEAT_LEFT`, `REPEAT_RIGHT` | in | `std_logic` | 1 each | `Input_Unit`, one-cycle pulses: one column each. Default `'0'` |
 | `CAN_MOVE_LEFT`, `CAN_MOVE_RIGHT`, `CAN_MOVE_DOWN`, `CAN_ROTATE` | in | `std_logic` | 1 each | Datapath |
 | `PIECE_OVERLAPS` | in | `std_logic` | 1 | Datapath; read only in the spawn check |
 | `ROW_IS_COMPLETE` | in | `std_logic` | 1 | Datapath |
@@ -142,19 +149,22 @@ Video pipeline, in pixels after `VGA_Timing` presents a pixel on `PIXEL_X` / `PI
 | `GAME_OVER` | out | `std_logic` | 1 | View, `'1'` in `ST_GAME_OVER` |
 | `NEXT_PIECE_TYPE` | out | `piece_type` | 43 | View, registered: the piece the next `NEW_PIECE` will spawn |
 | `SCORE` | out | `score_type` | 24 | View, registered, 6 BCD digits |
+| `PAUSED` | out | `std_logic` | 1 | View, `'1'` in `ST_PAUSED` |
+| `HOLD_PIECE`, `HOLD_VALID` | out | `piece_type`, `std_logic` | 43, 1 | View, registered: the held piece (its constant, spawn orientation); `HOLD_VALID = '0'` = none |
 
 Timing, counted in clocks from the edge where `TIME_10MS = '1'` (call it E0):
 
 | Process | Behaviour |
 |---|---|
-| `TimedFall` | `move_piece_down` pulse (seen at E1) every `fall_speed` ticks: 50 (500 ms), or 10 (100 ms) while `BUTTON_DOWN`. When down is pressed during a slow countdown the countdown is clamped, so the first fast fall comes within 100 ms |
-| `TimedMove` | `move_time` pulse (seen at E3) every `MOVEMENT_SPEED = 10` ticks (100 ms). The 2-cycle delay after the fall pulse keeps the two from coinciding and lets the Datapath apply a fall or lock first |
-| `Controller_RTL` (game FSM) | `ST_PLAYING`: on `move_piece_down`, `MOVE_DOWN` if `CAN_MOVE_DOWN`, else lock: `MERGE` + `NEW_PIECE` (with the next random piece) + row check request + spawn check. On `move_time`, priority rotate > left > right, each only if its `CAN_*` flag is `'1'`. Left and right act on every `move_time` while held. Rotate acts once per press: a rising edge of `BUTTON_ROTATE` sets `rotate_pending`; the next `move_time` rotates if `CAN_ROTATE = '1'` and clears it either way (a refused rotation is dropped). A pending press is also dropped when the piece locks and during game over. The new piece does not move or fall until its spawn check, done on the first tick at which the row check is idle: `CAN_MOVE_DOWN = '0'` or `PIECE_OVERLAPS = '1'` -> `ST_GAME_OVER`. `PIECE_OVERLAPS` is read nowhere else, so a fall, move or rotation never ends the game. `ST_GAME_OVER`: nothing moves; a rising edge of "any button" issues `CLEAR` -> `ST_RESTART`. `ST_RESTART` (1 cycle): `NEW_PIECE`, spawn check, -> `ST_PLAYING` |
+| `TimedFall` | `move_piece_down` pulse (seen at E1) every `fall_speed` ticks: 50 (500 ms), or 10 (100 ms) while `BUTTON_DOWN`. When down is pressed during a slow countdown the countdown is clamped, so the first fast fall comes within 100 ms. The countdown stops in `ST_PAUSED` |
+| `TimedMove` | `move_time` pulse (seen at E3) every `MOVEMENT_SPEED = 10` ticks (100 ms). The 2-cycle delay after the fall pulse keeps the two from coinciding and lets the Datapath apply a fall or lock first. `pad_time` is the same position (E3) after **every** tick. `action_time` = `move_time` with the KEY buttons, `pad_time` with the gamepad |
+| `Controller_RTL` (game FSM) | `ST_PLAYING`: on `move_piece_down`, `MOVE_DOWN` if `CAN_MOVE_DOWN`, else lock: `MERGE` + `NEW_PIECE` (with the next random piece) + row check request + spawn check. On `action_time`, priority rotate > left > right, each only if its `CAN_*` flag is `'1'`. With the KEY buttons, left and right act on every `move_time` while held. Rotate acts once per press: a rising edge of `BUTTON_ROTATE` sets `rotate_pending`; the next `action_time` rotates if `CAN_ROTATE = '1'` and clears it either way (a refused rotation is dropped). A pending press is also dropped when the piece locks and during game over. The new piece does not move or fall until its spawn check, done on the first tick at which the row check is idle: `CAN_MOVE_DOWN = '0'` or `PIECE_OVERLAPS = '1'` -> `ST_GAME_OVER`. `PIECE_OVERLAPS` is read nowhere else, so a fall, move or rotation never ends the game. `ST_GAME_OVER`: nothing moves; a rising edge of "any button" issues `CLEAR` -> `ST_RESTART`. `ST_RESTART` (1 cycle): `NEW_PIECE`, spawn check, -> `ST_PLAYING` |
+| Gamepad functions (in `Controller_RTL`) | Presses are kept (`*_pending`) until `action_time`, then used or dropped; a spawn clears them. Priority hold > rotate > left > right > drop. **Hold**: stores `current_piece`, spawns the held piece (or the next one the first time), spawn check as for any spawn; refused if `hold_used` (set by a hold, cleared by a lock). **Drop**: `ST_DROP` issues `MOVE_DOWN` every 2 cycles (`ST_DROP_WAIT` in between) until `CAN_MOVE_DOWN = '0'`, then locks: at most 40 cycles. **Start**: `ST_PLAYING` <-> `ST_PAUSED` at once; in pause no command is issued and other presses are forgotten; `GAMEPAD_ON = '0'` also resumes. A restart empties the hold |
 | `Row_check` | FSM `IDLE / CHECKING_ROW / WAIT_ROW_REMOVAL`. Starts at row 19 after each lock. Complete row: `REMOVE_ROW`, one wait cycle, check the **same** row again. Otherwise move up one row; after row 0, back to `IDLE`. Duration: 20 cycles + 2 per removed row |
 | `random_generator` (`Random_Shape`) | free-running LFSR; `random_piece` is sampled into `next_piece` when `NEW_PIECE` is issued, and the piece that spawns is the previous `next_piece` (one piece of look-ahead for the preview) |
 | `Score_counter` | `Row_check` counts its `REMOVE_ROW` pulses (at most 4) and pulses `check_done` when it returns to `IDLE`. For 1/2/3/4 rows, 1/3/5/8 is added to the hundreds digit with BCD carry (100/300/500/800 points); stops at 999900. Back to 0 in `ST_RESTART` and on reset |
 
-Reset state: `ST_PLAYING`, all pulses `'0'`, `NEW_PIECE_TYPE = PIECE_T`, `NEXT_PIECE_TYPE = PIECE_T`, score 0, row check
+Reset state: `ST_PLAYING`, all pulses `'0'`, `NEW_PIECE_TYPE = PIECE_T`, `NEXT_PIECE_TYPE = PIECE_T`, score 0, nothing held, row check
 `IDLE` at row 19, no spawn check pending (the reset piece starts falling at once).
 
 ### 4.3 `Tetris_Datapath` (`Tetris_Datapath.vhd`)
@@ -198,6 +208,8 @@ All `CAN_*` flags and `ROW_IS_COMPLETE` are valid one cycle after a command is a
 | `GAME_OVER` | in | `std_logic` | 1 | Controller |
 | `NEXT_PIECE` | in | `piece_type` | 43 | Controller (`NEXT_PIECE_TYPE`) |
 | `SCORE` | in | `score_type` | 24 | Controller |
+| `PAUSED` | in | `std_logic` | 1 | Controller; default `'0'` |
+| `HOLD_PIECE`, `HOLD_VALID` | in | `piece_type`, `std_logic` | 43, 1 | Controller; default none held |
 | `COLOR` | out | `color_type` | 12 | top, registered, one pixel after `PIXEL_X` / `PIXEL_Y` |
 
 Pixel by pixel, no framebuffer and no redraw request: each frame shows the current
@@ -223,6 +235,10 @@ line sub-pixel 0..15), loaded the same way:
   column right, square one column right and one row down, the others one row down.
 - "SCORE" at (240, 136), white; the 6 digits at (240, 160), yellow, most significant
   first, leading zeros shown.
+- "HOLD" at (240, 200), white; hold box from (240, 224) to (320, 304), drawn like the
+  next-piece box, empty while `HOLD_VALID = '0'` (Step 13). Both boxes share the same
+  counters; `p_is_hold` tells which one the beam is on.
+- "PAUSE" at (240, 328), white, only while `PAUSED = '1'` (Step 13).
 - Text: `FONT` glyphs drawn at 2x (10 x 14 px), one character every 12 px.
 
 ### 4.5 `VGA_Timing` (`VGA_Timing.vhd`)
@@ -258,6 +274,28 @@ testbenches). 16-bit Fibonacci LFSR x^16 + x^14 + x^13 + x^11 + 1, one shift per
 clock; bits (10, 5, 0) form 0..7, a 7 is rejected (`SHAPE` keeps its value).
 `Tetris_Controller` maps 0..6 to T, SQUARE, STICK, L, LR, DOG_L, DOG_R.
 
+### 4.8 `Input_Unit` (`Input_Unit.vhd`)
+
+| Port | Dir | Type | Width | Peer |
+|---|---|---|---|---|
+| `CLOCK`, `RESET_N`, `TIME_10MS`, `GAMEPAD_ON` | in | `std_logic` | 1 each | top (`GAMEPAD_ON` already synchronised) |
+| `KEY` | in | `std_logic_vector(3 downto 0)` | 4 | pins, active low |
+| `GAMEPAD_DATA` / `GAMEPAD_CLK`, `GAMEPAD_LOAD_N` | in / out | `std_logic` | 1 each | pins |
+| `BUTTON_LEFT`, `_RIGHT`, `_DOWN`, `_ROTATE`, `_DROP`, `_HOLD`, `_START` | out | `std_logic` | 1 each | Controller, levels |
+| `REPEAT_LEFT`, `REPEAT_RIGHT` | out | `std_logic` | 1 each | Controller, pulses, gamepad only |
+
+`KEY` and `GAMEPAD_DATA` go through a `Synchroniser`. `GAMEPAD_ON` selects the source of
+an 8-bit vector: 0 left (74HC165 D7), 1 right (D6), 2 down (D5), 3 drop (D4), 4 rotate
+(D3), 5 hold (D2), 6 start (D1), 7 spare (D0, not used). Right is not repeated while
+left is held. Its generics are those of the two blocks below.
+
+- **`Shift_Reader`**: generics `STEP_CYCLES = 50` (1 us), `SCAN_STEPS = 1000` (1 ms).
+  Moore FSM `IDLE / LOAD / SAMPLE / SHIFT`: `LOAD_N` low for 1 us, then 8 times sample
+  `DATA` (clock low, 1 us) and shift (clock high, 1 us). `BUTTONS` is updated once per
+  scan, all bits together. `LOAD_N` and `SHIFT_CLK` are registered.
+- **`Auto_Repeat`**: generics `DELAY_TICKS = 20`, `PERIOD_TICKS = 5`. FSM `RELEASED /
+  WAIT_DELAY / REPEATING`: a pulse at the press, one after 200 ms, then every 50 ms.
+
 ## 5. Inputs and outputs on the board
 
 | Control | Function |
@@ -266,7 +304,9 @@ clock; bits (10, 5, 0) form 0..7, a 7 is rejected (`SHAPE` keeps its value).
 | KEY2 | faster fall (one row per 100 ms while held) |
 | KEY1 | right |
 | KEY0 | rotate clockwise, once per press (at the next 100 ms move pulse); holding it does not repeat |
-| any KEY, during game over | restart |
+| any KEY, during game over | restart (a new press) |
+| SW15 | up = gamepad, down = KEY buttons |
+| gamepad | see the README; the moves act within about 10 ms |
 | SW17 | up = reset (game restarts with a square), down = run |
 | SW16 | up = test pattern (colour bars, white frame, checkerboard), down = game |
 | VGA connector | 640 x 480 @ 60 Hz |
@@ -278,6 +318,7 @@ Pin assignments (`Tetris_DE2_70.qsf`, checked against the DE2-70 user manual):
 | `CLOCK_50` | AD15 |
 | `KEY[3..0]` | U29, U30, T28, T29 |
 | `SW[17..0]` | L8, L7, L4, L5, T9, U9, V10, W5, AE27, AD24, AD25, AC23, AC24, AC26, AC27, AB25, AB26, AA23 |
+| `GAMEPAD_DATA`, `GAMEPAD_CLK`, `GAMEPAD_LOAD_N` | J24, L22, L21 = GPIO_0 header (J4) pins 31, 33, 35 |
 | `VGA_R[9..0]` | G20, E20, F20, H20, G21, H21, D22, E22, E23, D23 |
 | `VGA_G[9..0]` | A14, B14, B13, C13, A12, B12, C12, A11, B11, A10 |
 | `VGA_B[9..0]` | D19, C19, A19, B19, B18, C18, B17, A17, C16, B16 |
@@ -309,7 +350,8 @@ Coordinates are (col, row) before the spawn offset of +3 columns.
 | `Tetris_DE2_70.sdc` | timing constraints (section 3) |
 | `vga_package.vhd`, `tetris_package.vhd` | shared types |
 | `Synchroniser.vhd`, `VGA_Timing.vhd`, `Random_Shape.vhd` | building blocks |
+| `Input_Unit.vhd`, `Shift_Reader.vhd`, `Auto_Repeat.vhd` | player inputs |
 | `Tetris_Controller.vhd`, `Tetris_Datapath.vhd`, `Tetris_View.vhd` | game |
 | `Tetris_DE2_70.vhd` | top level |
-| `sim/` | GHDL testbenches (`bash sim/run_all.sh`), reference model `tb_tetris_model.vhd` |
+| `sim/` | GHDL testbenches (`bash sim/run_all.sh`), reference model `tb_tetris_model.vhd`, 74HC165 model `hc165_model.vhd` |
 | `legacy/` | retired files of the DE1 design, not compiled |

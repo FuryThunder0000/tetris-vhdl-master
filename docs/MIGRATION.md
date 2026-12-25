@@ -562,6 +562,56 @@ Choices (proposed and accepted): points with a bonus (100 / 300 / 500 / 800 for 
 - Not updated: the block diagram (`docs/img/block_diagram.*`) and the PDFs in `docs/`
   still show the design before Steps 12b, 12c and 14.
 
+## Step 13: gamepad, hard drop, hold and pause
+
+Source: `Gamepad_Circuit_Design_74HC165.pdf` (team document): button-to-bit mapping, 1 =
+pressed, read sequence. Branch `step-13-gamepad`, on top of Step 14.
+
+Decisions (user):
+
+- J1 is wired to the GPIO_0 header (J4): 3V3 = pin 29, GND = pin 30, DATA = pin 31
+  (PIN_J24), CLK = pin 33 (PIN_L22), LOAD = pin 35 (PIN_L21). Pins from Table 5.8 and
+  Figure 5.11 of `DE2_70_User_manual_v105.pdf`.
+- Drop, Hold and Start / Pause get their functions now (they were "not planned unless
+  requested").
+
+Choices made here:
+
+- SW15 selects the source (down = KEY buttons, up = gamepad).
+- Auto-repeat of left / right: 200 ms, then every 50 ms.
+- With the gamepad, moves (rotation included) are done on every 10 ms tick instead of
+  every 100 ms, since `Auto_Repeat` already sets the pace. KEY play is unchanged.
+- The hard drop gives no extra points. Hold works once per piece.
+- Any of the 7 used buttons restarts after a game over.
+- The hold box is always drawn; with the KEY buttons it stays empty.
+
+What was added: `Shift_Reader`, `Auto_Repeat`, `Input_Unit` (sections 4.8 of
+`INTERFACE.md`); in the Controller, `ST_DROP`, `ST_DROP_WAIT`, `ST_PAUSED` and the hold
+registers; in the View, the hold box and the "PAUSE" text; 6 letters in the font.
+
+Testbenches:
+
+- `tb_Input_Unit` (new), with a 74HC165 model that also checks the pulse widths: each
+  button alone, 300 random patterns, buttons changing during a scan, auto-repeat timing,
+  KEY mode, real scan timing (1 ms, 8 clocks).
+- `tb_Tetris_Gamepad` (new): moves, hard drop, pause, hold and restart with the real
+  Controller and Datapath.
+- `tb_Tetris_Random_Play` runs a second time in gamepad mode: 100 games, 1,573 holds,
+  680 pauses, 20,323 rows of hard drop, all compared with the model.
+- `tb_Tetris_DE2_70`: Start pressed on the 74HC165 model shows PAUSE at the DAC output.
+- `tb_Tetris_View`: hold box (filled and empty) and PAUSE (shown and hidden).
+- Broken copies of the design (wrong bit order, partial scans, no edge detection, no
+  wait between drop steps, spawn check lost by a pause, unlimited holds, and others)
+  each fail at least one of these.
+- All 15 regression runs (14 testbenches) pass.
+
+Quartus 13.0 SP1: no error; 6,304 LEs (9 %), 1,597 registers, 61 pins; Fmax 60.31 MHz,
+worst setup slack 3.420 ns (5.088 before), hold 0.391 ns; only the known "power up to
+High" critical warnings (37).
+
+**Not tested on hardware**: the gamepad itself. If SW15 is up with no gamepad connected,
+`GAMEPAD_DATA` floats and the game may move by itself; put SW15 down.
+
 ## Open questions (waiting for answers)
 
 None at the moment.
