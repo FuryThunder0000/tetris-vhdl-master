@@ -559,8 +559,7 @@ Choices (proposed and accepted): points with a bonus (100 / 300 / 500 / 800 for 
   CellQuery -> `COLOR`, as before), hold 0.391 ns. "Power up to High" critical
   warnings: 31 instead of 21, the same kind (the new `next_piece` register and the
   panel counters reset to non-zero values).
-- Not updated: the block diagram (`docs/img/block_diagram.*`) and the PDFs in `docs/`
-  still show the design before Steps 12b, 12c and 14.
+- The block diagram and the PDFs in `docs/` were updated later, in Step 13.
 
 ## Step 13: gamepad, hard drop, hold and pause
 
@@ -611,6 +610,11 @@ High" critical warnings (37).
 
 **Not tested on hardware**: the gamepad itself. If SW15 is up with no gamepad connected,
 `GAMEPAD_DATA` floats and the game may move by itself; put SW15 down.
+
+Documents: the six PDFs in `docs/` and `docs/img/block_diagram.png` now describe this
+version. Their sources are in `docs/pdf_src/`, `docs/diagrams/` and `docs/img/`;
+`bash docs/pdf_src/build_all.sh` rebuilds them all. `Tetris_Migration_Brief.pdf` keeps the
+original brief unchanged, followed by a status page.
 
 ## Open questions (waiting for answers)
 

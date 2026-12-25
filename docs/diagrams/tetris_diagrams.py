@@ -35,7 +35,7 @@ FAM = {   # remplissage, bordure, texte
 }
 OWNER = {"Siham": "video", "Anir": "jeu", "Sarah": "jeu", "Kabirou": "support"}
 
-TOTAL_PAGES = 10
+TOTAL_PAGES = 11
 pdf = None
 page_no = 0
 
@@ -63,7 +63,7 @@ def new_page(title, subtitle=None, family=None, owner=None):
         ax.text(MARGIN, 7.62, title, fontsize=16, fontweight="bold", color=INK, va="center")
         if subtitle:
             ax.text(MARGIN, 7.30, subtitle, fontsize=9.5, color=MUTED, va="center")
-    ax.text(MARGIN, 0.25, "Tetris_DE2_70 : diagrammes du système · branche step-12-freeze",
+    ax.text(MARGIN, 0.25, "Tetris_DE2_70 : diagrammes du système · branche step-13-gamepad",
             fontsize=8, color=MUTED, va="center")
     ax.text(PAGE_W - MARGIN, 0.25, f"page {page_no} / {TOTAL_PAGES}", fontsize=8, color=MUTED,
             va="center", ha="right")
@@ -208,16 +208,16 @@ def frame(ax, x0, x1, y0, y1, family, title=None, title_pos="tl"):
 def page_cover():
     fig, ax = new_page("Tetris sur FPGA (carte DE2-70) : diagrammes du système",
                        "Du bouton à l'écran, puis le fonctionnement de chaque bloc. "
-                       "Code de la branche step-12-freeze.")
+                       "Code de la branche step-13-gamepad.")
     y = para(ax, MARGIN, 6.95, 6.3,
              "Ce Tetris est entièrement réalisé en matériel : il n'y a ni processeur ni programme. "
-             "Le FPGA lit quatre boutons de la carte. Il fait tomber les pièces dans une grille de "
-             "10 colonnes sur 20 lignes, efface les lignes complètes, tire la pièce suivante au hasard "
-             "et détecte la fin de partie. Il dessine l'image pixel par pixel, 60 fois par seconde, "
+             "Le FPGA lit quatre boutons de la carte, ou une manette à 8 boutons. Il fait tomber les pièces dans une grille de "
+             "10 colonnes sur 20 lignes, efface les lignes complètes, tire la pièce suivante au hasard, "
+             "compte le score et détecte la fin de partie. Il dessine l'image pixel par pixel, 60 fois par seconde, "
              "sur un écran VGA de 640 × 480 pixels. Tout le circuit utilise une seule horloge de "
              "50 MHz.", fs=10)
     # ---- liste des pages
-    ax.text(MARGIN, 5.55, "Pages", fontsize=11, fontweight="bold", color=INK, va="center")
+    ax.text(MARGIN, 5.45, "Pages", fontsize=11, fontweight="bold", color=INK, va="center")
     pages = [
         ("1", "Couverture et légende"),
         ("2", "Partie A : le schéma des signaux, du bouton à l'écran"),
@@ -229,15 +229,13 @@ def page_cover():
         ("8", "B6 · Random_Shape : le tirage de la forme"),
         ("9", "B7 · Support : synchroniseur et reset"),
         ("10", "B8 · Support : base de temps 10 ms et validation pixel"),
+        ("11", "B9 · Input_Unit : la lecture de la manette et la répétition"),
     ]
-    yy = 5.27
+    yy = 5.18
     for n, t in pages:
         ax.text(MARGIN + 0.05, yy, n, fontsize=9, color=MUTED, va="center", ha="left")
         ax.text(MARGIN + 0.4, yy, t, fontsize=9, color=INK, va="center")
         yy -= 0.235
-    ax.text(MARGIN, yy - 0.08, "Le lecteur de manette (Input_Unit) n'existe pas encore dans le code : "
-            "il n'a pas de page.", fontsize=8.5, color=MUTED, va="center")
-
     # ---- légende (colonne de droite)
     lx = 7.25
     ax.text(lx, 6.95, "Légende", fontsize=11, fontweight="bold", color=INK, va="center")
@@ -319,16 +317,17 @@ def page_signal_flow():
     # entrées (broches de la carte)
     bw = 0.78
     box(ax, 0.88, 6.2, bw, 0.42, "carte", "CLOCK_50", ["50 MHz"], fs=8.5)
+    box(ax, 0.88, 5.3, bw, 0.42, "carte", "Manette", ["8 boutons"], fs=8.5)
     box(ax, 0.88, 4.7, bw, 0.42, "carte", "KEY[3:0]", ["4 boutons"], fs=8.5)
     box(ax, 0.88, 3.95, bw, 0.42, "carte", "SW17", ["reset"], fs=8.5)
-    box(ax, 0.88, 3.2, bw, 0.42, "carte", "SW16", ["mire"], fs=8.5)
+    box(ax, 0.88, 3.2, bw, 0.42, "carte", "SW16, 15", ["mire, entrées"], fs=8.5)
     # support
     sx, sw = 2.35, 1.2
     box(ax, sx, 6.2, sw, 0.5, "support", "Validation pixel", ["25 MHz"], owner="Kabirou", fs=8.5)
     box(ax, sx, 5.45, sw, 0.5, "support", "Base de temps", ["top de 10 ms"], owner="Sarah", fs=8.5)
-    box(ax, sx, 4.7, sw, 0.5, "support", "Synchroniseur", ["KEY, 2 bascules"], owner="Kabirou", fs=8.5)
+    box(ax, sx, 4.7, sw, 0.5, "support", "Input_Unit", ["KEY ou manette"], owner="Kabirou", fs=8.5)
     box(ax, sx, 3.95, sw, 0.5, "support", "Reset", ["2 bascules"], owner="Kabirou", fs=8.5)
-    box(ax, sx, 3.2, sw, 0.5, "support", "Synchroniseur", ["SW16, 2 bascules"], owner="Kabirou", fs=8.5)
+    box(ax, sx, 3.2, sw, 0.5, "support", "Synchroniseur", ["2 bascules"], owner="Kabirou", fs=8.5)
     # commande
     cx, cw = 4.55, 1.25
     box(ax, cx, 5.2, cw, 1.5, "jeu", "Tetris_Controller", ["règles du jeu", "minuteries"],
@@ -355,7 +354,8 @@ def page_signal_flow():
     label(ax, 1.51, 6.36, "horloge")
     path(ax, [(1.45, 6.2), (1.45, 5.45), (1.75, 5.45)], "cmd")
     path(ax, [(1.27, 4.7), (1.75, 4.7)], "data")
-    label(ax, 1.51, 4.86, "appuis")
+    label(ax, 1.51, 4.54, "appuis")
+    path(ax, [(1.27, 5.2), (1.6, 5.2), (1.6, 4.85), (1.75, 4.85)], "data")
     path(ax, [(1.27, 3.95), (1.75, 3.95)], "cmd")
     label(ax, 1.51, 4.11, "reset")
     path(ax, [(1.27, 3.2), (1.75, 3.2)], "data")
@@ -365,6 +365,9 @@ def page_signal_flow():
     label(ax, 3.44, 5.62, "top 10 ms", "TIME_10MS")
     path(ax, [(2.95, 4.7), (3.925, 4.7)], "cmd")
     label(ax, 3.44, 4.87, "bouton appuyé", "BUTTON_*")
+    # SW15 -> Input_Unit
+    path(ax, [(2.95, 3.32), (3.1, 3.32), (3.1, 4.55), (2.95, 4.55)], "cmd")
+    label(ax, 3.17, 3.5, "SW15", ha="left")
     path(ax, [(2.95, 3.95), (3.25, 3.95)], "cmd")
     ax.text(3.3, 4.03, "reset de tous", fontsize=8, ha="left", va="center", color=INK)
     ax.text(3.3, 3.87, "RESET_N", fontsize=8, ha="left", va="center", color=MUTED, family=MONO)
@@ -379,7 +382,8 @@ def page_signal_flow():
     label(ax, 5.7, 4.68, "ligne pleine ?", "ROW_IS_COMPLETE")
     # controller -> view (fin de partie), au-dessus du Datapath
     path(ax, [(4.85, 5.95), (4.85, 6.3), (8.75, 6.3), (8.75, 5.95)], "cmd")
-    label(ax, 6.85, 6.3, "fin de partie", "GAME_OVER")
+    label(ax, 6.85, 6.3, "fin de partie, pause, score, pièces suivante et gardée",
+          "GAME_OVER, PAUSED, SCORE, NEXT_*, HOLD_*")
     # view <-> datapath
     path(ax, [(8.375, 5.75), (7.475, 5.75)], "cmd")
     label(ax, 7.93, 5.93, "case ?", "QUERY_CELL")
@@ -423,11 +427,11 @@ def page_signal_flow():
             fontsize=9.5, fontweight="bold", va="top")
     steps = [
         "La broche KEY3 passe à 0 quand le bouton est appuyé.",
-        "Le synchroniseur recopie l'appui en 2 cycles (40 ns) ; le top-level l'inverse : "
+        "Input_Unit recopie l'appui à travers 2 bascules (40 ns) et l'inverse : "
         "« gauche appuyé » vaut 1.",
         "Au prochain top de mouvement (toutes les 100 ms, compté sur les tops de 10 ms), le "
         "contrôleur lit le bouton. Si le Datapath répond « mouvement possible », il envoie l'ordre "
-        "« gauche » pendant un cycle.",
+        "« gauche » pendant un cycle. (Avec la manette : au prochain top de 10 ms.)",
         "Au front d'horloge suivant, le Datapath décale la pièce d'une colonne. Ses réponses "
         "(mouvement possible ?) sont recalculées aussitôt.",
         "Quand le faisceau de l'écran passe sur une case, la View demande cette case ; le Datapath "
@@ -441,7 +445,7 @@ def page_signal_flow():
     y_left = 1.72
     y_right = 1.72
     for i, s in enumerate(steps):
-        if i < 4:
+        if i < 3:
             ax.text(MARGIN, y_left, f"{i + 1}.", fontsize=8.5, va="top", fontweight="bold")
             y_left = para(ax, MARGIN + 0.22, y_left, colw - 0.25, s, fs=8.5, leading=1.25) - 0.04
         else:
@@ -459,71 +463,93 @@ def page_controller():
     # cadre du bloc
     frame(ax, 1.95, 9.85, 2.3, 7.08, "jeu")
     # entrées
-    ins = [(6.75, "top de 10 ms", "TIME_10MS", "cmd"),
-           (6.15, "bouton bas", "BUTTON_DOWN", "cmd"),
-           (5.45, "gauche, droite, rotation", "BUTTON_LEFT/RIGHT", "cmd"),
-           (4.75, "mouvement possible ?", "CAN_MOVE_*", "data"),
-           (3.85, "ligne pleine ?", "ROW_IS_COMPLETE", "data")]
+    ins = [(6.8, "top de 10 ms", "TIME_10MS", "cmd"),
+           (6.25, "bouton bas", "BUTTON_DOWN", "cmd"),
+           (5.7, "gauche, droite, rotation", "BUTTON_*, REPEAT_*", "cmd"),
+           (5.1, "garder, drop, start", "BUTTON_HOLD…", "cmd"),
+           (4.5, "mouvement possible ?", "CAN_*", "data"),
+           (3.9, "sur la pile ?", "PIECE_OVERLAPS", "data"),
+           (3.2, "ligne pleine ?", "ROW_IS_COMPLETE", "data")]
     io_side(ax, ins, MARGIN, 1.6, 1.95, "in")
-    ax.text(MARGIN, 5.12, "BUTTON_ROTATE", fontsize=8, color=MUTED, family=MONO, va="center")
-    ax.text(MARGIN, 4.42, "CAN_ROTATE", fontsize=8, color=MUTED, family=MONO, va="center")
     # sorties
-    outs = [(6.6, "ordres de déplacement", "MOVE_*, ROTATE", "cmd"),
-            (5.9, "poser, nouvelle pièce", "MERGE, NEW_PIECE", "cmd"),
-            (5.45, "forme de la pièce", "NEW_PIECE_TYPE", "data"),
-            (4.75, "vider la grille", "CLEAR", "cmd"),
-            (3.95, "effacer la ligne", "REMOVE_ROW", "cmd"),
-            (3.4, "ligne testée", "ROW_INDEX", "data"),
-            (2.75, "fin de partie", "GAME_OVER", "cmd")]
+    outs = [(6.65, "vers l'écran", "SCORE, NEXT_*…", "data"),
+            (6.05, "ordres de déplacement", "MOVE_*, ROTATE", "cmd"),
+            (5.45, "poser, nouvelle pièce", "MERGE, NEW_PIECE", "cmd"),
+            (4.9, "forme de la pièce", "NEW_PIECE_TYPE", "data"),
+            (4.35, "vider la grille", "CLEAR", "cmd"),
+            (3.8, "effacer la ligne", "REMOVE_ROW", "cmd"),
+            (3.25, "ligne testée", "ROW_INDEX", "data"),
+            (2.7, "fin de partie, pause", "GAME_OVER, PAUSED", "cmd")]
     io_side(ax, outs, PAGE_W - MARGIN, 9.85, 10.2, "out")
 
     # minuteries et tirage
     tf = box(ax, 2.7, 6.72, 1.3, 0.55, "support", "Minuterie de chute", ["50 tops (10 si bas)"],
              mono=["TimedFall"], kind="reg", fs=8.5)
-    tm = box(ax, 4.2, 6.72, 1.3, 0.55, "support", "Minuterie de", ["mouvement : 10 tops"],
+    tm = box(ax, 4.2, 6.68, 1.3, 0.68, "support", "Minuterie de", ["mouvement : 10 tops", "(manette : 1 top)"],
              mono=["TimedMove"], kind="reg", fs=8.5)
     rg = box(ax, 6.1, 6.72, 1.4, 0.55, "jeu", "Tirage de forme", ["0 à 6, à chaque cycle"],
              mono=["Random_Shape"], kind="reg", fs=8.5)
 
+    box(ax, 8.55, 6.62, 2.2, 0.66, "jeu", "Score, suivante, gardée", ["100, 300, 500, 800 points"],
+        mono=["score_r, next_piece, held_piece"], kind="reg", fs=8.5)
+    path(ax, [(9.2, 5.95), (9.2, 6.29)], "data")
+    label(ax, 9.14, 6.12, "lignes effacées", ha="right")
+
     # machine du jeu
-    frame(ax, 2.1, 7.0, 3.85, 5.95, "jeu", "Partie en cours  [ST_PLAYING]", "bl")
+    frame(ax, 2.1, 7.0, 3.85, 5.95, "jeu")
+    ax.text(2.74, 3.99, "Partie en cours  [ST_PLAYING]", fontsize=9, fontweight="bold", color=FAM["jeu"][2],
+            va="center", zorder=5)
     jeu = box(ax, 3.45, 5.15, 2.0, 0.6, "jeu", "pièce en jeu", mono=["spawn_check = 0"], kind="etat", fs=8.5)
     tst = box(ax, 6.1, 5.15, 1.55, 0.6, "jeu", "test d'apparition", ["au top, lignes finies"],
               mono=["spawn_check = 1"], kind="etat", fs=8.5)
-    gov = box(ax, 6.1, 2.85, 1.55, 0.62, "jeu", "fin de partie", ["bordure blanche"],
+    gov = box(ax, 6.95, 2.82, 1.1, 0.62, "jeu", "fin de partie", ["bordure blanche"],
               mono=["ST_GAME_OVER"], kind="etat", fs=8.5)
-    rst = box(ax, 3.45, 2.85, 1.55, 0.62, "jeu", "relance", ["dure 1 cycle"], mono=["ST_RESTART"],
+    rst = box(ax, 5.35, 2.82, 1.1, 0.62, "jeu", "relance", ["dure 1 cycle"], mono=["ST_RESTART"],
               kind="etat", fs=8.5)
+    pau = box(ax, 4.05, 2.82, 1.1, 0.62, "jeu", "pause", ["rien ne bouge"], mono=["ST_PAUSED"],
+              kind="etat", fs=8.5)
+    drp = box(ax, 2.72, 2.82, 1.15, 0.62, "jeu", "chute directe", ["1 ligne / 2 cycles"],
+              mono=["ST_DROP(_WAIT)"], kind="etat", fs=8.5)
     # départ
     dot(ax, 2.22, 5.15)
     path(ax, [(2.22, 5.15), (2.45, 5.15)])
     # minuteries -> jeu
     path(ax, [(2.7, 6.445), (2.7, 5.45)], "cmd")
     label(ax, 2.77, 6.15, "descendre !", "move_piece_down", ha="left")
-    path(ax, [(4.2, 6.445), (4.2, 5.45)], "cmd")
-    label(ax, 4.27, 6.15, "bouger !", "move_time", ha="left")
+    path(ax, [(4.2, 6.34), (4.2, 5.45)], "cmd")
+    label(ax, 4.27, 6.15, "bouger !", "action_time", ha="left")
     path(ax, [(6.1, 6.445), (6.1, 5.45)], "data")
     label(ax, 6.04, 6.15, "forme tirée", "random_piece", ha="right")
     # boucle sur JEU (en bas)
-    ax.add_patch(FancyArrowPatch((3.05, 4.85), (2.6, 4.85), connectionstyle="arc3,rad=-1.6",
+    ax.add_patch(FancyArrowPatch((3.85, 4.85), (3.4, 4.85), connectionstyle="arc3,rad=-1.6",
                                  arrowstyle="-|>", mutation_scale=11, lw=1.3, color=INK, zorder=2))
-    label(ax, 2.85, 4.35, "descend ou bouge si possible", "MOVE_DOWN / MOVE_* / ROTATE", ha="left", fs=8)
-    # jeu -> test (pièce posée)
+    label(ax, 2.85, 4.38, "descend ou bouge si possible", "MOVE_DOWN / MOVE_* / ROTATE", ha="left", fs=8)
+    # jeu -> test (pièce posée ou gardée)
     path(ax, [(4.45, 5.3), (5.325, 5.3)], "cmd")
-    label(ax, 4.88, 5.7, "pièce posée", "MERGE + NEW_PIECE")
+    label(ax, 4.88, 5.68, "posée ou gardée", "NEW_PIECE")
     # test -> jeu
     path(ax, [(5.325, 5.0), (4.45, 5.0)], "cmd")
-    label(ax, 4.88, 4.75, "peut tomber", None)
+    label(ax, 4.88, 4.75, "place libre", None)
+    # jeu -> chute directe -> test
+    path(ax, [(2.62, 4.85), (2.62, 3.13)], "cmd")
+    label(ax, 2.68, 3.68, "drop", ha="left")
+    path(ax, [(3.1, 3.13), (3.1, 3.42), (5.5, 3.42), (5.5, 4.85)], "cmd")
+    label(ax, 4.72, 3.42, "au fond : MERGE", None)
+    # pause <-> partie en cours
+    path(ax, [(3.8, 3.85), (3.8, 3.13)], "cmd")
+    path(ax, [(4.1, 3.13), (4.1, 3.85)], "cmd")
+    label(ax, 4.16, 3.64, "start", ha="left")
     # test -> fin de partie
-    path(ax, [(6.6, 4.85), (6.6, 3.16)], "cmd")
-    label(ax, 6.66, 3.62, "bloquée", ha="left")
+    path(ax, [(6.6, 4.85), (6.6, 3.13)], "cmd")
+    label(ax, 6.66, 3.55, "bloquée ou sur", ha="left")
+    label(ax, 6.66, 3.39, "la pile", ha="left")
     # fin de partie -> relance
-    path(ax, [(5.325, 2.85), (4.225, 2.85)], "cmd")
-    label(ax, 4.78, 3.05, "nouvel appui", None)
-    label(ax, 4.78, 2.66, "/ CLEAR", None, color=MUTED)
+    path(ax, [(6.4, 2.82), (5.9, 2.82)], "cmd")
+    label(ax, 6.15, 3.0, "appui", None)
+    label(ax, 6.15, 2.64, "CLEAR", None, color=MUTED)
     # relance -> test
-    path(ax, [(3.45, 3.16), (3.45, 3.6), (5.6, 3.6), (5.6, 4.85)], "cmd")
-    label(ax, 4.55, 3.6, "nouvelle pièce / NEW_PIECE", None)
+    path(ax, [(5.78, 3.13), (5.78, 4.85)], "cmd")
+    label(ax, 5.83, 3.62, "NEW_PIECE", ha="left")
 
     # machine du test des lignes
     frame(ax, 7.75, 9.75, 2.45, 5.95, "jeu", "Test des lignes", "tl")
@@ -560,18 +586,17 @@ def page_controller():
         ax,
         "Le contrôleur applique les règles du jeu. Il décide quand la pièce descend, bouge ou se "
         "pose, quand une ligne est effacée et quand la partie se termine.",
-        "Deux minuteries comptent les tops de 10 ms : l'une dit « descendre » toutes les 500 ms "
-        "(100 ms si le bouton bas est appuyé), l'autre dit « bouger » toutes les 100 ms, 2 cycles "
-        "plus tard. La machine du jeu envoie alors un ordre d'un cycle au Datapath, seulement si "
-        "le mouvement est possible. Quand la pièce ne peut plus descendre, elle la pose, crée une "
-        "nouvelle pièce avec la forme tirée et lance le test des lignes. La nouvelle pièce ne bouge "
-        "pas avant le premier top où le test des lignes est fini : si elle ne peut pas tomber, "
-        "c'est la fin de partie. Un nouvel appui vide la grille et relance la partie.",
+        "Une minuterie dit « descendre » toutes les 500 ms (100 ms si bas est appuyé), l'autre dit "
+        "« bouger » toutes les 100 ms (10 ms avec la manette). La machine du jeu envoie alors un ordre "
+        "d'un cycle, si le mouvement est possible. Une pièce au fond est posée, la suivante apparaît et "
+        "le test des lignes démarre ; il compte aussi les points. La pièce neuve attend la fin de ce "
+        "test : bloquée ou sur la pile, la partie est finie. « Garder » échange la pièce avec celle "
+        "mise de côté, une fois par pièce ; « drop » la fait tomber d'un coup.",
         ["une chute tous les 50 tops (10 avec bas), un mouvement tous les 10 tops, jamais sur le "
          "même cycle ;",
-         "jamais deux ordres dans le même cycle ; MERGE et NEW_PIECE toujours ensemble ;",
-         "fin de partie seulement si la pièce neuve ne peut pas tomber ; un bouton déjà appuyé ne "
-         "relance pas."])
+         "jamais deux ordres dans le même cycle ; un appui = une rotation ;",
+         "la pièce qui apparaît est celle de l'aperçu ; rien ne bouge en pause ; un bouton déjà "
+         "appuyé ne relance pas."])
     end_page(fig)
 
 
@@ -588,7 +613,8 @@ def page_datapath():
            (3.5, "case demandée (View)", "QUERY_CELL", "cmd")]
     io_side(ax, ins, MARGIN, 1.95, 2.3, "in")
     ax.text(MARGIN, 4.69, "CLEAR", fontsize=8, color=MUTED, family=MONO, va="center")
-    ax.text(PAGE_W - MARGIN, 6.27, "CAN_ROTATE", fontsize=8, color=MUTED, family=MONO, ha="right", va="center")
+    ax.text(PAGE_W - MARGIN, 6.29, "CAN_ROTATE", fontsize=8, color=MUTED, family=MONO, ha="right", va="center")
+    ax.text(PAGE_W - MARGIN, 6.09, "PIECE_OVERLAPS", fontsize=8, color=MUTED, family=MONO, ha="right", va="center")
     outs = [(6.6, "mouvement possible ?", "CAN_MOVE_*", "data"),
             (5.15, "ligne pleine ?", "ROW_IS_COMPLETE", "data"),
             (3.7, "contenu de la case", "CELL_CONTENT", "data")]
@@ -654,7 +680,8 @@ def page_datapath():
         "applique l'ordre le plus prioritaire. La pièce n'est écrite dans la grille qu'au MERGE. "
         "Les réponses sont calculées en permanence par de la logique combinatoire.",
         ["après chaque ordre, comparer les 200 cases avec un modèle de référence ;",
-         "les drapeaux CAN_* aux murs, au sol, contre une case pleine, et pour la rotation ;",
+         "les drapeaux CAN_* aux murs, au sol, contre une case pleine ; PIECE_OVERLAPS si la pièce "
+         "est sur une case pleine ;",
          "REMOVE_ROW ne fait descendre que les lignes au-dessus de ROW_INDEX ; CLEAR passe avant tout."])
     end_page(fig)
 
@@ -669,7 +696,8 @@ def page_view():
            (5.75, "position du faisceau", "PIXEL_X, PIXEL_Y", "data"),
            (5.0, "zone visible ?", "ACTIVE", "data"),
            (3.75, "contenu de la case", "CELL_CONTENT", "data"),
-           (3.0, "fin de partie", "GAME_OVER", "cmd")]
+           (3.25, "fin de partie, pause", "GAME_OVER, PAUSED", "cmd"),
+           (2.72, "pièces, score", "NEXT_*, HOLD_*, SCORE", "data")]
     io_side(ax, ins, MARGIN, 1.85, 2.2, "in")
     outs = [(5.75, "case demandée", "QUERY_CELL", "cmd"),
             (3.4, "couleur du pixel", "COLOR", "data")]
@@ -701,8 +729,8 @@ def page_view():
           "reste « hors grille » jusqu'à l'image suivante")
 
     box(ax, 8.85, 3.35, 1.5, 1.55, "jeu", "Choix de la couleur",
-        ["au pixel suivant :", "1 hors zone : noir", "2 bordure : rouge,", "blanche si fin",
-         "3 case pleine :", "couleur de la forme", "4 sinon : noir"], kind="reg", fs=8.5)
+        ["au pixel suivant :", "1 hors zone : noir", "2 bordures : rouge,", "blanches si fin",
+         "3 case pleine : forme", "4 pièce du panneau", "5 texte", "6 sinon : noir"], kind="reg", fs=8.5)
     # QUERY_CELL depuis les compteurs
     path(ax, [(8.2, 6.0), (8.4, 6.0), (8.4, 5.75), (9.7, 5.75)], "cmd")
     path(ax, [(8.2, 4.35), (8.4, 4.35), (8.4, 5.75)], "cmd")
@@ -711,11 +739,15 @@ def page_view():
     label(ax, 9.25, 4.27, "position", None)
     # entrées vers la décision
     path(ax, [(2.2, 3.75), (8.1, 3.75)], "data")
-    path(ax, [(2.2, 3.0), (8.1, 3.0)], "cmd")
+    path(ax, [(2.2, 3.25), (8.1, 3.25)], "cmd")
+    path(ax, [(2.2, 2.72), (3.65, 2.72)], "data")
+    box(ax, 5.3, 2.72, 3.3, 0.46, "jeu", "Panneau de droite (x = 240)", ["2 boîtes de 4 × 4 cases, texte 5 × 7 en double"],
+        kind="comb", fs=8.5)
+    path(ax, [(6.95, 2.72), (8.1, 2.72)], "data")
     path(ax, [(9.6, 3.4), (9.7, 3.4)], "data")
     ax.text(5.2, 3.6, "réponse du Datapath, dans le même pixel (2 cycles)", fontsize=8,
             color=MUTED, ha="center", va="center")
-    ax.text(5.2, 2.85, "bordure blanche pendant la fin de partie", fontsize=8, color=MUTED, ha="center",
+    ax.text(5.2, 3.12, "bordures blanches en fin de partie, mot PAUSE pendant une pause", fontsize=8, color=MUTED, ha="center",
             va="center")
 
     three_blocks(
@@ -726,7 +758,7 @@ def page_view():
         "dans la case (0 à 19). Ils avancent avec la validation pixel et sont rechargés au bord "
         "gauche et au bord haut de la grille : pas de division. Le numéro de case part vers le "
         "Datapath, qui renvoie le contenu dans le même pixel. Au pixel suivant, la View choisit la "
-        "couleur : fond noir, bordure, ou couleur de la pièce.",
+        "couleur. À droite, d'autres compteurs dessinent la pièce suivante, le score et la pièce gardée.",
         ["la couleur arrive exactement un pixel après PIXEL_X / PIXEL_Y ;",
          "bordure de (8, 8) à (208, 408) ; blocs de 19 × 19 pixels séparés d'un pixel ;",
          "noir partout hors de la zone visible ; bordure blanche si GAME_OVER = 1."])
@@ -927,8 +959,8 @@ def page_random():
         "Le registre de 16 bits se décale d'un rang à chaque cycle de 50 MHz. Le bit qui entre est "
         "le OU exclusif des bits 15, 13, 12 et 10 : le registre passe par les 65 535 valeurs non "
         "nulles avant de recommencer. Les bits 10, 5 et 0 donnent un nombre de 0 à 7 ; un 7 est "
-        "refusé et la sortie garde sa valeur. Le contrôleur lit la sortie quand il crée une pièce : "
-        "ce moment dépend du joueur, donc la suite n'est pas prévisible.",
+        "refusé et la sortie garde sa valeur. Le contrôleur lit la sortie quand une pièce "
+        "apparaît, pour choisir la suivante (celle de l'aperçu) : ce moment dépend du joueur, donc la suite n'est pas prévisible.",
         ["l'état n'est jamais 0 et revient à la graine après exactement 65 535 cycles ;",
          "les 7 valeurs apparaissent chacune environ 1/7 du temps ;",
          "après un reset, le registre reprend la graine ACE1."])
@@ -940,7 +972,7 @@ def sync_drawing(ax, x0, y0):
     """Synchroniseur : 2 bascules. Zone de 5,1 x 2,4 in, origine en bas à gauche."""
     f = x0 + 0.1
     frame(ax, f + 0.95, f + 4.35, y0 + 0.2, y0 + 2.35, "support", "Synchroniser (2 bascules)")
-    io_side(ax, [(y0 + 1.2, "entrée", "KEY, SW16", "data")], x0, x0 + 0.8, f + 0.95, "in")
+    io_side(ax, [(y0 + 1.2, "entrée", "KEY, DATA, SW", "data")], x0, x0 + 0.8, f + 0.95, "in")
     box(ax, f + 1.75, y0 + 1.2, 0.9, 0.6, "support", "bascule 1", mono=["stage1"], kind="reg", fs=8.5)
     box(ax, f + 3.2, y0 + 1.2, 0.9, 0.6, "support", "bascule 2", mono=["stage2"], kind="reg", fs=8.5)
     path(ax, [(f + 0.95, y0 + 1.2), (f + 1.3, y0 + 1.2)], "data")
@@ -1021,6 +1053,55 @@ def pixel_drawing(ax, x0, y0):
         ax.plot(xs, ys, color=FAM["support"][1], lw=1.0)
 
 
+def shift_drawing(ax, x0, y0):
+    """Lecture du 74HC165 : 4 états en carré."""
+    f = x0 + 0.1
+    frame(ax, f + 0.95, f + 4.35, y0 + 0.2, y0 + 2.35, "support", "Lecture de la manette  [Shift_Reader]")
+    io_side(ax, [(y0 + 0.72, "bit lu", "DATA", "data")], x0, x0 + 0.8, f + 0.95, "in")
+    xl, xr, yt, yb = f + 1.65, f + 3.6, y0 + 1.68, y0 + 0.72
+    box(ax, xl, yt, 1.0, 0.42, "support", "attend", mono=["IDLE"], kind="etat", fs=8.5)
+    box(ax, xr, yt, 1.0, 0.42, "support", "charge", mono=["LOAD"], kind="etat", fs=8.5)
+    box(ax, xr, yb, 1.0, 0.42, "support", "lit un bit", mono=["SAMPLE"], kind="etat", fs=8.5)
+    box(ax, xl, yb, 1.0, 0.42, "support", "décale", mono=["SHIFT"], kind="etat", fs=8.5)
+    path(ax, [(xl + 0.5, yt), (xr - 0.5, yt)], "cmd")
+    label(ax, (xl + xr) / 2, yt + 0.14, "toutes les 1 ms")
+    path(ax, [(xr, yt - 0.21), (xr, yb + 0.21)], "cmd")
+    path(ax, [(xr - 0.5, yb + 0.08), (xl + 0.5, yb + 0.08)], "cmd")
+    path(ax, [(xl + 0.5, yb - 0.08), (xr - 0.5, yb - 0.08)], "cmd")
+    label(ax, (xl + xr) / 2, yb - 0.24, "8 fois")
+    path(ax, [(xl, yb + 0.21), (xl, yt - 0.21)], "cmd")
+    label(ax, xl + 0.06, (yt + yb) / 2, "fini : 8 boutons mis à jour", ha="left")
+    dot(ax, f + 1.08, yt + 0.32)
+    path(ax, [(f + 1.08, yt + 0.32), (f + 1.25, yt + 0.19)], "cmd")
+    ax.text(f + 4.43, yt + 0.08, "LOAD_N,", fontsize=8, va="center", family=MONO)
+    ax.text(f + 4.43, yt - 0.08, "CLK", fontsize=8, va="center", family=MONO)
+    ax.text(f + 4.43, yb + 0.08, "BUTTONS", fontsize=8, va="center", family=MONO)
+    ax.text(f + 4.43, yb - 0.08, "(8 bits)", fontsize=8, va="center")
+
+
+def repeat_drawing(ax, x0, y0):
+    f = x0 + 0.1
+    frame(ax, f + 0.95, f + 4.35, y0 + 0.2, y0 + 2.35, "support", "Répétition  [Auto_Repeat]")
+    io_side(ax, [(y0 + 1.3, "maintenu", "HELD", "cmd")], x0, x0 + 0.8, f + 0.95, "in")
+    yy = y0 + 1.3
+    xs = [f + 1.45, f + 2.65, f + 3.85]
+    for x, t, m in zip(xs, ["relâché", "attend", "répète"], ["RELEASED", "WAIT_DELAY", "REPEATING"]):
+        box(ax, x, yy, 0.88, 0.46, "support", t, mono=[m], kind="etat", fs=8.5)
+    path(ax, [(xs[0] + 0.44, yy), (xs[1] - 0.44, yy)], "cmd")
+    path(ax, [(xs[1] + 0.44, yy), (xs[2] - 0.44, yy)], "cmd")
+    label(ax, (xs[0] + xs[1]) / 2, yy + 0.38, "appui", "/ PULSE")
+    label(ax, (xs[1] + xs[2]) / 2 - 0.02, yy + 0.38, "200 ms", "/ PULSE")
+    ax.add_patch(FancyArrowPatch((xs[2] + 0.1, yy + 0.23), (xs[2] + 0.34, yy + 0.23),
+                                 connectionstyle="arc3,rad=-1.7", arrowstyle="-|>", mutation_scale=10,
+                                 lw=1.3, color=INK, zorder=2))
+    label(ax, xs[2] - 0.02, yy + 0.6, "50 ms / PULSE")
+    path(ax, [(xs[2], yy - 0.23), (xs[2], yy - 0.6), (xs[0], yy - 0.6), (xs[0], yy - 0.23)], "cmd")
+    path(ax, [(xs[1], yy - 0.23), (xs[1], yy - 0.6)], "cmd", head=False)
+    label(ax, (xs[0] + xs[2]) / 2, yy - 0.6, "bouton relâché")
+    ax.text(f + 4.43, yy + 0.08, "une", fontsize=8, va="center")
+    ax.text(f + 4.43, yy - 0.08, "colonne", fontsize=8, va="center")
+
+
 def support_page(title, subtitle, owner_band, blocks):
     fig, ax = new_page(title, subtitle, "support", owner_band)
     for k, (draw, owner, role, comment, tests) in enumerate(blocks):
@@ -1040,8 +1121,8 @@ def page_support1():
           "Rendre un signal extérieur (bouton, interrupteur) sûr pour l'horloge de 50 MHz.",
           "Le signal peut changer à n'importe quel moment. La première bascule peut alors hésiter un "
           "court instant entre 0 et 1 ; elle a un cycle entier pour se stabiliser avant que la "
-          "deuxième ne la lise. La sortie arrive 2 cycles (40 ns) plus tard. Pour les boutons, le "
-          "top-level inverse ensuite la sortie, car un bouton appuyé vaut 0.",
+          "deuxième ne la lise. La sortie arrive 2 cycles (40 ns) plus tard. Input_Unit "
+          "inverse ensuite les KEY, car un bouton de la carte appuyé vaut 0.",
           ["après chaque front, la sortie vaut l'entrée vue deux fronts plus tôt ;",
            "une version à une seule bascule doit être détectée par le test."]),
          (reset_drawing, "Kabirou",
@@ -1077,6 +1158,31 @@ def page_support2():
            "données."])])
 
 
+def page_input():
+    support_page(
+        "B9 · Input_Unit : la lecture de la manette et la répétition",
+        "SW15 en bas : les 4 KEY. SW15 en haut : la manette, 8 boutons lus par 3 fils (LOAD_N, CLK, DATA).",
+        "Kabirou",
+        [(shift_drawing, "Kabirou",
+          "Lire les 8 boutons de la manette à travers le registre à décalage 74HC165.",
+          "Toutes les 1 ms, LOAD_N passe à 0 pendant 1 µs : la puce copie les 8 boutons. Ensuite, 8 fois, le "
+          "FPGA lit DATA puis envoie un coup d'horloge pour faire sortir le bouton suivant. Le premier bit lu "
+          "est gauche, le dernier la réserve. Les 8 boutons sont mis à jour ensemble à la fin : jamais un "
+          "mélange de deux lectures. CLK n'est qu'une sortie, elle ne cadence rien dans le FPGA.",
+          ["chaque bouton seul donne le bon bit, et lui seul ;",
+           "des boutons qui changent pendant une lecture ne donnent jamais un mélange ;",
+           "pas encore testé avec la vraie manette : SW15 en bas si elle n'est pas branchée."]),
+         (repeat_drawing, "Kabirou",
+          "Transformer gauche ou droite maintenu en une suite d'impulsions, une par colonne.",
+          "L'appui donne une impulsion tout de suite, une deuxième après 200 ms, puis une toutes les 50 ms. "
+          "Relâcher revient au début : un appui bref déplace la pièce d'une seule colonne. Il y a un "
+          "exemplaire pour gauche et un pour droite ; droite est ignorée tant que gauche est maintenue. Les "
+          "autres boutons (rotation, drop, garder, start) vont directement au contrôleur, qui réagit une fois "
+          "par appui.",
+          ["un appui bref = une impulsion ; maintenu : 20 tops, puis tous les 5 tops ;",
+           "aucune impulsion en mode KEY."])])
+
+
 # ============================================================================ main
 def main(out):
     global pdf
@@ -1093,6 +1199,7 @@ def main(out):
         page_random()
         page_support1()
         page_support2()
+        page_input()
     assert page_no == TOTAL_PAGES, page_no
     print(f"{out} : {page_no} pages")
 
