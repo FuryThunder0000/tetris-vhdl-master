@@ -197,7 +197,9 @@ The original MVC structure, entity names and signal names are kept. What changed
   - [BOARD_TEST.md](docs/BOARD_TEST.md): board test procedure;
   - a block diagram (PNG and PDF) and screenshots rendered in simulation;
   - PDFs in French: the code block by block, the state machines, the simulation, the
-    system diagrams. `docs/pdf_src/build_all.sh` rebuilds every PDF.
+    system diagrams. `docs/pdf_src/build_all.sh` rebuilds every PDF;
+  - the class report (PDF) and slides (PowerPoint), in French, in
+    [class_project_docs/](docs/class_project_docs/).
 
 ### Retired files
 
