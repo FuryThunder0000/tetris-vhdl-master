@@ -21,7 +21,10 @@ package tb_tetris_model is
 	-- The piece constant of a shape
 	function Constant_of(sh : shape_type) return piece_type;
 	function Piece_on(p : piece_type; c : natural; r : natural) return boolean;
-	-- Board cell with the falling piece overlaid (what CELL_CONTENT must show)
+	-- True when a block of the piece is on a filled cell (blocked spawn)
+	function Overlaps(b : model_board_type; p : piece_type) return boolean;
+	-- Board cell with the falling piece overlaid (what CELL_CONTENT must show).
+	-- A piece that overlaps the board is not shown at all.
 	function Cell_at(b : model_board_type; p : piece_type; c : natural; r : natural) return board_cell_type;
 	function Merged(b : model_board_type; p : piece_type) return model_board_type;
 	function Removed(b : model_board_type; r : natural) return model_board_type;
@@ -70,9 +73,19 @@ package body tb_tetris_model is
 		return false;
 	end function;
 
+	function Overlaps(b : model_board_type; p : piece_type) return boolean is
+	begin
+		for i in 0 to BLOCKS_PER_PIECE-1 loop
+			if b(p.blocks(i).col, p.blocks(i).row).filled = '1' then
+				return true;
+			end if;
+		end loop;
+		return false;
+	end function;
+
 	function Cell_at(b : model_board_type; p : piece_type; c : natural; r : natural) return board_cell_type is
 	begin
-		if Piece_on(p, c, r) then
+		if Piece_on(p, c, r) and not Overlaps(b, p) then
 			return (filled => '1', shape => p.shape);
 		end if;
 		return b(c, r);

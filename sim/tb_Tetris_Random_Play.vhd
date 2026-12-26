@@ -38,7 +38,8 @@ use work.tb_tetris_model.all;
 --   * the four CAN_* flags and PIECE_OVERLAPS match the model on every
 --     cycle;
 --   * all 200 cells (CELL_CONTENT through QUERY_CELL) match the model after
---     every MERGE, REMOVE_ROW and CLEAR.
+--     every MERGE, REMOVE_ROW and CLEAR, and when a game ends: a blocked
+--     piece that overlaps the stack is not shown, the stack stays visible.
 -- Coverage (games, pieces, rows, multi-row clears, rotations, every shape)
 -- is reported and checked at the end.
 --
@@ -413,6 +414,7 @@ begin
 		variable games, pieces, rows, max_rows_one_lock, rows_this_lock : natural := 0;
 		variable n_down, n_left, n_right, n_rot, n_board_checks, n_flag_checks : natural := 0;
 		variable overlap_spawns  : natural := 0;
+		variable overlap_games   : natural := 0;   -- games ended by a piece that overlaps the stack
 		variable cycles          : natural := 0;
 		type shape_count_type is array(shape_type) of natural;
 		variable shapes          : shape_count_type := (others => 0);
@@ -666,6 +668,14 @@ begin
 						& boolean'image(Can_move(m_board, m_spawned, 0, 1)) & ")");
 				end if;
 			end if;
+			if game_over = '1' and prev_go = '0' then
+				-- what the player sees: a piece that overlaps the stack must
+				-- not cover it
+				Check_board("at game over");
+				if Overlaps(m_board, m_piece) then
+					overlap_games := overlap_games + 1;
+				end if;
+			end if;
 			prev_go := game_over;
 
 			if board_changed then
@@ -697,6 +707,9 @@ begin
 		if max_score = 0 then Fail("the score never moved"); end if;
 		report "spawns overlapping the stack that could still fall (game over): "
 			& integer'image(overlap_spawns) severity note;
+		report "games ended by a piece overlapping the stack (checked: not shown): "
+			& integer'image(overlap_games) severity note;
+		if overlap_games = 0 then Fail("no game ended with an overlapping piece"); end if;
 
 		if games < GAMES_TO_PLAY then Fail("only " & integer'image(games) & " games finished"); end if;
 		if rows = 0 then Fail("no row was ever removed"); end if;

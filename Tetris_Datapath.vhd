@@ -50,6 +50,7 @@ architecture RTL of Tetris_Datapath is
 	end record;
 	type   wide_blocks_type        is array(0 to BLOCKS_PER_PIECE-1) of wide_pos_type;
 	signal rotated_blocks          : wide_blocks_type;
+	signal overlaps                : std_logic;  -- drives PIECE_OVERLAPS, also read by CellQuery
 
 	function Inside_board(p : wide_pos_type) return boolean is
 	begin
@@ -158,7 +159,9 @@ begin
 	-- PIECE_OVERLAPS: '1' when one of the 4 blocks is already on a filled
 	-- cell. Moves never cause this (the CAN_* flags forbid it); only a new
 	-- piece spawned onto the stack does. The Controller reads it only in
-	-- its spawn check.
+	-- its spawn check, and CellQuery hides such a piece.
+	PIECE_OVERLAPS <= overlaps;
+
 	CanMove_Signals : process(falling_piece, board, rotated_blocks)
 		variable cur_block          : block_pos_type;
 		variable left_cell_filled   : std_logic;
@@ -169,13 +172,13 @@ begin
 		CAN_MOVE_RIGHT <= '1';
 		CAN_MOVE_DOWN  <= '1';
 		CAN_ROTATE     <= '1';
-		PIECE_OVERLAPS <= '0';
+		overlaps       <= '0';
 
 		for i in 0 to BLOCKS_PER_PIECE-1 loop
 			cur_block := falling_piece.blocks(i);
 
 			if (board.cells(cur_block.col, cur_block.row).filled = '1') then
-				PIECE_OVERLAPS <= '1';
+				overlaps <= '1';
 			end if;
 
 			if (cur_block.col = 0) then
@@ -289,7 +292,9 @@ begin
 	-- Combinational, read by the View at pixel rate: one 200:1 mux on the
 	-- 8-bit cell plus four position comparators. The View gives it a full
 	-- pixel (2 clock cycles at 50 MHz).
-	CellQuery : process(QUERY_CELL, board, falling_piece)
+	-- A piece that overlaps the board (blocked spawn: the game ends) is not
+	-- drawn, so it never covers the blocks of the stack.
+	CellQuery : process(QUERY_CELL, board, falling_piece, overlaps)
 	begin
 		-- At first attempt output the selected board cell
 		CELL_CONTENT <= board.cells(QUERY_CELL.col, QUERY_CELL.row);
@@ -297,7 +302,7 @@ begin
 		-- Override the output if one of the blocks of
 		-- the falling_piece occupy the selected cell
 		for i in 0 to BLOCKS_PER_PIECE-1 loop
-			if(falling_piece.blocks(i) = QUERY_CELL) then
+			if(falling_piece.blocks(i) = QUERY_CELL and overlaps = '0') then
 				CELL_CONTENT.filled <= '1';
 				CELL_CONTENT.shape  <= falling_piece.shape;
 			end if;

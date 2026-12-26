@@ -176,7 +176,7 @@ Reset state: `ST_PLAYING`, all pulses `'0'`, `NEW_PIECE_TYPE = PIECE_T`, `NEXT_P
 | `NEW_PIECE_TYPE` | in | `piece_type` | 43 | Controller |
 | `ROW_INDEX` | in | `integer range 0 to 19` | 5 | Controller |
 | `CAN_MOVE_LEFT`, `CAN_MOVE_RIGHT`, `CAN_MOVE_DOWN`, `CAN_ROTATE` | out | `std_logic` | 1 each | Controller, combinational |
-| `PIECE_OVERLAPS` | out | `std_logic` | 1 | Controller (spawn check), combinational |
+| `PIECE_OVERLAPS` | out | `std_logic` | 1 | Controller (spawn check), combinational; also used inside the Datapath by `CellQuery` |
 | `ROW_IS_COMPLETE` | out | `std_logic` | 1 | Controller, combinational on `ROW_INDEX` |
 | `QUERY_CELL` | in | `block_pos_type` | 9 | View |
 | `CELL_CONTENT` | out | `board_cell_type` | 8 | View, combinational on `QUERY_CELL` |
@@ -190,7 +190,7 @@ Reset state: `ST_PLAYING`, all pulses `'0'`, `NEW_PIECE_TYPE = PIECE_T`, `NEXT_P
 | `CanMove_Signals` (comb.) | per block: wall / floor, or the neighbouring cell filled -> flag `'0'`. `CAN_ROTATE`: every rotated block inside the board and on an empty cell; always `'0'` for the square. `PIECE_OVERLAPS`: `'1'` when a block of the falling piece is on a filled board cell (only a spawn onto the stack can cause it) |
 | `AffectedByMerge` (comb.) | 10 x 20 mask of the falling piece's cells |
 | `RowCheck` (comb.) | AND of `filled` across row `ROW_INDEX` |
-| `CellQuery` (comb.) | `board.cells(QUERY_CELL)` (200:1 mux), replaced by `filled = '1'` and the falling piece's shape when one of its 4 blocks is at `QUERY_CELL` |
+| `CellQuery` (comb.) | `board.cells(QUERY_CELL)` (200:1 mux), replaced by `filled = '1'` and the falling piece's shape when one of its 4 blocks is at `QUERY_CELL`. A piece that overlaps the board (`PIECE_OVERLAPS = '1'`, blocked spawn) is not shown, so it never covers the stack |
 
 All `CAN_*` flags and `ROW_IS_COMPLETE` are valid one cycle after a command is applied
 (they depend only on registers), which is before the Controller next looks at them.

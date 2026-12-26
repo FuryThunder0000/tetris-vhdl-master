@@ -616,6 +616,26 @@ version. Their sources are in `docs/pdf_src/`, `docs/diagrams/` and `docs/img/`;
 `bash docs/pdf_src/build_all.sh` rebuilds them all. `Tetris_Migration_Brief.pdf` keeps the
 original brief unchanged, followed by a status page.
 
+## Step 13b: a blocked piece no longer covers the stack
+
+Found on the board: Step 12b ended the game when a new piece spawned on the stack, but
+the screen still drew that piece over the existing blocks at game over. Branch
+`fix-game-over-piece-display`, on top of Step 13.
+
+- Datapath: `CellQuery` does not show the falling piece while it overlaps the board
+  (internal signal `overlaps`, the same as `PIECE_OVERLAPS`). The stack stays visible as
+  it was. Ports, game rules and the Controller are unchanged.
+- A blocked piece that only touches the stack (it fits but cannot fall) is still shown.
+- Testbenches: the model hides an overlapping piece; `tb_Tetris_Datapath_board` spawns
+  all 7 shapes over a locked square; `tb_Tetris_Random_Play` compares all 200 cells at
+  every game over (94 of its 200 games end with an overlapping piece). The Step 13
+  Datapath fails the new `tb_Tetris_Datapath_board`.
+- All 15 regression runs pass. `docs/img/screens/5_game_over.png` replaced.
+- Quartus 13.0 SP1: no error; 6,282 LEs (9 %), 1,597 registers; Fmax 68.19 MHz, worst
+  setup slack 5.336 ns, hold 0.391 ns. **Not tested on the board yet.**
+- The PDFs in `docs/` and the class report and slides still show the Step 13 figures and
+  the old game over picture.
+
 ## Open questions (waiting for answers)
 
 None at the moment.

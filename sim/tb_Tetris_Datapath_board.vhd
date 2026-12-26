@@ -12,7 +12,8 @@ use work.tetris_package.all;
 -- Controller does, and keeps its own model of the board and of the falling
 -- piece. After every command it queries ALL 200 cells and all 20 rows and
 -- compares them with the model:
---   * CELL_CONTENT = board cell, overridden by the falling piece;
+--   * CELL_CONTENT = board cell, overridden by the falling piece, unless
+--     the piece overlaps the board: then only the board is shown;
 --   * ROW_IS_COMPLETE counts the board only, never the falling piece;
 --   * PIECE_OVERLAPS = '1' exactly when a block of the falling piece is on
 --     a filled board cell.
@@ -28,7 +29,10 @@ use work.tetris_package.all;
 --   5. CLEAR;
 --   6. PIECE_OVERLAPS: the falling piece merged but left in place (all
 --      blocks on filled cells), moved down one row (some blocks still on
---      filled cells), then one more row (none).
+--      filled cells), then one more row (none);
+--   7. blocked spawn: a square locked in the spawn area, then every shape
+--      spawned over it. The square must stay visible, with its own colour,
+--      and no block of the new piece may show.
 
 entity tb_Tetris_Datapath_board is
 end entity;
@@ -75,6 +79,9 @@ begin
 		);
 
 	stimulus : process
+		type piece_list_type is array(natural range <>) of piece_type;
+		constant PIECES  : piece_list_type := (PIECE_T, PIECE_SQUARE, PIECE_STICK,
+			PIECE_L, PIECE_LR, PIECE_DOG_L, PIECE_DOG_R);
 		variable m_board : board_cell_array(0 to BOARD_COLUMNS-1, 0 to BOARD_ROWS-1);
 		variable m_piece : piece_type;
 		variable errors  : natural := 0;
@@ -109,6 +116,16 @@ begin
 			return false;
 		end function;
 
+		impure function Model_overlaps return boolean is
+		begin
+			for i in 0 to BLOCKS_PER_PIECE-1 loop
+				if m_board(m_piece.blocks(i).col, m_piece.blocks(i).row).filled = '1' then
+					return true;
+				end if;
+			end loop;
+			return false;
+		end function;
+
 		-- ---- Checks -------------------------------------------------------
 		procedure Check_board(tag : string) is
 			variable exp : board_cell_type;
@@ -118,7 +135,7 @@ begin
 					query_cell <= (col => c, row => r);
 					wait for 1 ns;
 					exp := m_board(c, r);
-					if Piece_on(m_piece, c, r) then
+					if Piece_on(m_piece, c, r) and not Model_overlaps then
 						exp := (filled => '1', shape => m_piece.shape);
 					end if;
 					checks := checks + 1;
@@ -151,11 +168,9 @@ begin
 			end loop;
 
 			exp.filled := '0';
-			for i in 0 to BLOCKS_PER_PIECE-1 loop
-				if m_board(m_piece.blocks(i).col, m_piece.blocks(i).row).filled = '1' then
-					exp.filled := '1';
-				end if;
-			end loop;
+			if Model_overlaps then
+				exp.filled := '1';
+			end if;
 			checks := checks + 1;
 			if exp.filled = '1' then
 				overlaps_seen := overlaps_seen + 1;
@@ -356,6 +371,20 @@ begin
 		if overlaps_seen < 3 then
 			Fail("PIECE_OVERLAPS = '1' expected in at least 3 checks, got " & integer'image(overlaps_seen));
 		end if;
+
+		-- 7. Blocked spawn: the board stays visible, the new piece does not.
+		Clear_board;
+		Spawn(PIECE_SQUARE);
+		Merge_only;
+		for i in PIECES'range loop
+			Spawn(PIECES(i));
+			Check_board("blocked spawn of " & shape_type'image(PIECES(i).shape));
+			if piece_overlaps /= '1' then
+				Fail("spawn of " & shape_type'image(PIECES(i).shape) & " does not overlap: test is wrong");
+			end if;
+		end loop;
+		Clear_board;
+		Check_board("CLEAR after a blocked spawn (piece visible again)");
 
 		running <= false;
 		if errors = 0 then

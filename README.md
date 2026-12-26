@@ -20,8 +20,8 @@ by **Primiano Tucci**, written for the Terasic DE1 board. See [Credits and licen
 - **Gamepad (Step 13):** the design reads an 8-button gamepad through a 74HC165 shift
   register, and adds hard drop, hold and pause. Tested in simulation only.
 - **Compile:** compiles cleanly with Quartus II 13.0 SP1 for the EP2C70F896C6.
-  - Resources: 6,304 LEs (9 %), no memory blocks.
-  - Fmax: 60.31 MHz (50 MHz needed); worst setup slack 3.420 ns.
+  - Resources: 6,282 LEs (9 %), no memory blocks.
+  - Fmax: 68.19 MHz (50 MHz needed); worst setup slack 5.336 ns.
 - **Simulation:** all 14 self-checking testbenches pass in GHDL.
 - **Not done yet:**
   - The test of the gamepad on the real board. Wiring and procedure are in
