@@ -1,142 +1,110 @@
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+
+-- VGA sync generator, 640x480 @ 60 Hz by default.
+--
+-- Runs on the system clock and advances one pixel on each clock where
+-- PIXEL_TICK = '1' (25 MHz enable derived from 50 MHz). All outputs are
+-- registered and change together, on the clock edge where PIXEL_TICK = '1'.
+--
+-- Counters run visible area first, then front porch, sync, back porch,
+-- so PIXEL_X / PIXEL_Y are the pixel coordinates while ACTIVE = '1'.
+-- Outside the visible area they keep counting (X up to H_TOTAL-1,
+-- Y up to V_TOTAL-1); consumers must look at ACTIVE.
 
 entity VGA_Timing is
+	generic
+	(
+		H_VISIBLE     : positive  := 640;
+		H_FRONT_PORCH : positive  := 16;
+		H_SYNC_LEN    : positive  := 96;
+		H_BACK_PORCH  : positive  := 48;
+		V_VISIBLE     : positive  := 480;
+		V_FRONT_PORCH : positive  := 10;
+		V_SYNC_LEN    : positive  := 2;
+		V_BACK_PORCH  : positive  := 33;
+		H_SYNC_ACTIVE : std_logic := '0';  -- 640x480@60: negative sync
+		V_SYNC_ACTIVE : std_logic := '0'
+	);
+	port
+	(
+		CLOCK         : in  std_logic;
+		RESET_N       : in  std_logic;
+		PIXEL_TICK    : in  std_logic;
+		H_SYNC        : out std_logic;
+		V_SYNC        : out std_logic;
+		ACTIVE        : out std_logic;  -- '1' inside the visible area
+		PIXEL_X       : out integer range 0 to H_VISIBLE + H_FRONT_PORCH + H_SYNC_LEN + H_BACK_PORCH - 1;
+		PIXEL_Y       : out integer range 0 to V_VISIBLE + V_FRONT_PORCH + V_SYNC_LEN + V_BACK_PORCH - 1
+	);
+end entity;
 
-		generic
-		(
-			CLOCK_DIV       : natural := 4;
-			H_DISP          : natural := 640-128;
-			H_FRONT_PORCH   : natural := 16+64;
-			H_SYNC_LEN      : natural := 96;
-			H_BACK_PORCH    : natural := 48+64;
-			V_DISP          : natural := 480;
-			V_FRONT_PORCH   : natural := 11;
-			V_SYNC_LEN      : natural := 2;
-			V_BACK_PORCH    : natural := 34
-		);
-		
-		port
-		(
-			CLOCK           : in  std_logic;
-			RESET_N         : in  std_logic;
-			H_SYNC          : out std_logic;
-			V_SYNC          : out std_logic;
-			BLANK           : out std_logic;			
-			PIXEL_STROBE    : out std_logic;
-			PIXEL_X         : out std_logic_vector(10 downto 0);
-			PIXEL_Y         : out std_logic_vector(10 downto 0)
-		);
-end;
 
 architecture RTL of VGA_Timing is
-	constant H_LENGTH     : natural := H_DISP + H_FRONT_PORCH + H_SYNC_LEN + H_BACK_PORCH;
-	constant V_LENGTH     : natural := V_DISP + V_FRONT_PORCH + V_SYNC_LEN + V_BACK_PORCH;
-	
-	signal   clock_count  : integer range 0 to CLOCK_DIV;
-	
-	type     state_type   is (FRONT_PORCH, SYNC, BACK_PORCH, DATA);
-	signal   h_state      : state_type;
-	signal   h_counter    : integer range 0 to H_LENGTH;
-	signal   h_pixel      : integer range 0 to H_DISP;
-	
-	signal   v_state      : state_type;
-	signal   v_counter    : integer range 0 to H_LENGTH;
-	signal   v_pixel      : integer range 0 to V_DISP;
-	
-	signal   new_line     : std_logic;
-	
+	constant H_TOTAL      : positive := H_VISIBLE + H_FRONT_PORCH + H_SYNC_LEN + H_BACK_PORCH;
+	constant V_TOTAL      : positive := V_VISIBLE + V_FRONT_PORCH + V_SYNC_LEN + V_BACK_PORCH;
+	constant H_SYNC_START : natural  := H_VISIBLE + H_FRONT_PORCH;
+	constant H_SYNC_END   : natural  := H_SYNC_START + H_SYNC_LEN;
+	constant V_SYNC_START : natural  := V_VISIBLE + V_FRONT_PORCH;
+	constant V_SYNC_END   : natural  := V_SYNC_START + V_SYNC_LEN;
+
+	signal   h_count      : integer range 0 to H_TOTAL - 1;
+	signal   v_count      : integer range 0 to V_TOTAL - 1;
 begin
 
-	h_timing : process(CLOCK, RESET_N)
+	PIXEL_X <= h_count;
+	PIXEL_Y <= v_count;
+
+	Counters : process(CLOCK, RESET_N)
+		variable h_next : integer range 0 to H_TOTAL - 1;
+		variable v_next : integer range 0 to V_TOTAL - 1;
 	begin
-		
 		if (RESET_N = '0') then
-			h_counter   <= 0;
-			h_pixel     <= 0;
-			h_state     <= FRONT_PORCH;
-			new_line    <= '0';
-			clock_count <= 0;
-		elsif (rising_edge(CLOCK)) then
-			new_line    <= '0';
-			
-			if (clock_count /= CLOCK_DIV-1) then
-				clock_count <= clock_count + 1;
-			else
-				clock_count <= 0;
-			
-				if (h_counter = 0) then
-					h_state  <= FRONT_PORCH;
-					new_line <= '1'; --TODO really correct here?--
-				elsif (h_counter = (H_FRONT_PORCH - 1)) then
-					h_state  <= SYNC;
-				elsif (h_counter = (H_FRONT_PORCH + H_SYNC_LEN - 1)) then
-					h_state  <= BACK_PORCH;
-				elsif (h_counter = (H_FRONT_PORCH + H_SYNC_LEN + H_BACK_PORCH - 1)) then
-					h_state  <= DATA;
-				end if;
-			
-				if(h_state = DATA and h_counter /= 0) then
-					h_pixel <= h_pixel + 1;
+			h_count <= 0;
+			v_count <= 0;
+			H_SYNC  <= not H_SYNC_ACTIVE;
+			V_SYNC  <= not V_SYNC_ACTIVE;
+			ACTIVE  <= '1';
+		elsif rising_edge(CLOCK) then
+			if (PIXEL_TICK = '1') then
+				h_next := h_count;
+				v_next := v_count;
+
+				if (h_count = H_TOTAL - 1) then
+					h_next := 0;
+					if (v_count = V_TOTAL - 1) then
+						v_next := 0;
+					else
+						v_next := v_count + 1;
+					end if;
 				else
-					h_pixel <= 0;
+					h_next := h_count + 1;
 				end if;
-					
-				if (h_counter = H_LENGTH-1) then
-					h_counter <= 0;
+
+				h_count <= h_next;
+				v_count <= v_next;
+
+				-- Decode from the next counter values so that every output
+				-- describes the same pixel as PIXEL_X / PIXEL_Y.
+				if (h_next >= H_SYNC_START and h_next < H_SYNC_END) then
+					H_SYNC <= H_SYNC_ACTIVE;
 				else
-					h_counter <= h_counter + 1;
+					H_SYNC <= not H_SYNC_ACTIVE;
+				end if;
+
+				if (v_next >= V_SYNC_START and v_next < V_SYNC_END) then
+					V_SYNC <= V_SYNC_ACTIVE;
+				else
+					V_SYNC <= not V_SYNC_ACTIVE;
+				end if;
+
+				if (h_next < H_VISIBLE and v_next < V_VISIBLE) then
+					ACTIVE <= '1';
+				else
+					ACTIVE <= '0';
 				end if;
 			end if;
 		end if;
-	
 	end process;
 
-
-	v_timing : process(CLOCK, RESET_N)
-	begin
-		
-		if (RESET_N = '0') then
-			v_counter   <= 0;
-			v_pixel     <= 0;
-			v_state     <= FRONT_PORCH;
-		elsif (rising_edge(CLOCK)) then
-			
-			if(new_line = '1') then
-				if (v_counter = 0) then
-					v_state <= FRONT_PORCH;
-				elsif (v_counter = (V_FRONT_PORCH - 1)) then
-					v_state <= SYNC;
-				elsif (v_counter = (V_FRONT_PORCH + V_SYNC_LEN - 1)) then
-					v_state <= BACK_PORCH;
-				elsif (v_counter = (V_FRONT_PORCH + V_SYNC_LEN + V_BACK_PORCH - 1)) then
-					v_state <= DATA;
-				end if;
-			
-				if(v_state = DATA and v_counter /= 0) then
-					v_pixel <= v_pixel + 1;
-				else
-					v_pixel <= 0;
-				end if;
-			
-				if (v_counter = V_LENGTH-1) then
-					v_counter <= 0;
-				else
-					v_counter <= v_counter + 1;
-				end if;
-			end if;
-		end if;
-	
-	end process;
-
-	BLANK   <= '0' when (h_state = DATA and v_state = DATA) else '1';
-	H_SYNC  <= '0' when (h_state = SYNC) else '1';
-	V_SYNC  <= '0' when (v_state = SYNC) else '1';
-	PIXEL_X <= std_logic_vector(to_unsigned(h_pixel, PIXEL_X'LENGTH));
-	PIXEL_Y <= std_logic_vector(to_unsigned(v_pixel, PIXEL_Y'LENGTH));
-	PIXEL_STROBE <= '1' when (h_state = DATA and v_state = DATA and clock_count = 0) else '0';
-	--<= '1' when ((h_state = BACK_PORCH or h_state = DATA) and v_state = DATA) else '0';
-	
-	
 end architecture;
