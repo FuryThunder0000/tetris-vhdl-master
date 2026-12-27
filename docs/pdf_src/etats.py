@@ -47,9 +47,9 @@ story += table(
         ["4", "**Répétition** (`state`), 2 exemplaires", "`Auto_Repeat`",
          "3 + compteur", "one-hot, 3 bascules + 5 bits", "Mealy à sortie registrée", "Kabirou"],
         ["5", "Balayage VGA (implicite)", "`VGA_Timing` : `Counters`",
-         "4 phases × 2 axes", "binaire, 10 + 10 bits", "Moore, sorties registrées", "Siham"],
+         "4 phases × 2 axes", "binaire, 10 + 10 bits", "Moore, sorties registrées", "Anir"],
         ["6", "Position du faisceau (implicite)", "`Tetris_View` : `BeamCounters`",
-         "12 × 20 par axe (plateau)", "binaire, 4 + 5 bits par axe", "Moore", "Siham"],
+         "12 × 20 par axe (plateau)", "binaire, 4 + 5 bits par axe", "Moore", "Anir"],
         ["7", "Minuteries (implicites)", "`timegen`, `TimedFall`, `TimedMove`",
          "N = 500 000, 50/10, 10", "binaire", "Moore (compteur modulo N)", "Sarah"],
         ["8", "Générateur aléatoire (implicite)", "`Random_Shape`",
@@ -296,7 +296,7 @@ story += bullets([
 # ---------------------------------------------------------------- 5. VGA
 story += [CondPageBreak(120 * mm)]
 story += section_header("5", "Balayage VGA (machine implicite)", "h_count et v_count : 4 phases par axe",
-                        "Siham", "video", "VGA_Timing.vhd")
+                        "Anir", "video", "VGA_Timing.vhd")
 story += [P("`VGA_Timing` n'a pas de type énuméré, mais ses deux compteurs forment une machine à "
             "états : l'état est le couple (`h_count`, `v_count`), 800 × 525 = 420 000 états. Vus "
             "de plus haut, chaque axe passe par 4 **phases** dans un ordre fixe, toujours le même.")]
@@ -323,7 +323,7 @@ story += bullets([
 # ---------------------------------------------------------------- 4. View
 story += [CondPageBreak(120 * mm)]
 story += section_header("6", "Position du faisceau dans la grille (machine implicite)",
-                        "h_cell / h_sub et v_cell / v_sub", "Siham", "video", "Tetris_View.vhd")
+                        "h_cell / h_sub et v_cell / v_sub", "Anir", "video", "Tetris_View.vhd")
 story += [P("Pour savoir dans quelle case du plateau se trouve le pixel, la View n'utilise pas de "
             "division mais deux petites machines par axe : `h_cell` (colonne, ou hors du plateau) "
             "et `h_sub` (position dans la case, 0 à 19). Le diagramme montre l'axe horizontal ; "

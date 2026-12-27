@@ -7,7 +7,7 @@ const pptxgen = require("pptxgenjs");
 const JSZip = require("jszip");
 
 const [OUT, FIG] = process.argv.slice(2);
-const EQUIPE = "Anir Bouzit   ·   Siham Boutzount   ·   Sarah Bandar Ali   ·   Kabirou";
+const EQUIPE = "Anir Bouzit   ·   Sarah Bandar Ali   ·   Kabirou";
 const ENCADRANT = "Mr. Hajji Bekkay";
 const TITRE = "Conception et réalisation d’un jeu Tetris sur FPGA en VHDL";
 
@@ -123,17 +123,17 @@ section("Introduction");
   text(s, "P. Tucci, tetris-vhdl, licence GPL : github.com/primiano/tetris-vhdl", { x: 0.6, y: 6.45, w: 11, h: 0.3, fontSize: 13 });
 }
 {
-  const s = slide("intro", "Quatre domaines, un responsable par domaine",
+  const s = slide("intro", "Trois responsables, chacun avec ses fichiers",
     "Intervenant suggéré : Anir, ou chacun présente son domaine en une phrase.\n\nChaque personne possède ses fichiers, donc deux personnes modifient rarement le même. Les interfaces ont été fixées au départ.\n\nLe projet avance par étapes courtes. Chaque étape a sa branche Git et doit laisser un projet qui compile.");
-  const P = [["Siham", "Vidéo", "VGA_Timing, Tetris_View, sortie vers le convertisseur, mire", C.accent4], ["Anir", "Modèle de jeu", "terrain, collisions, simulations, coordination", C.accent1],
+  const P = [["Anir", "Modèle de jeu et vidéo", "terrain, collisions, VGA_Timing, Tetris_View, sortie vers le convertisseur, simulations, coordination", C.accent1],
     ["Sarah", "Contrôle du jeu", "règles, minuteries, tirage des pièces, score", C.accent5], ["Kabirou", "Matériel et intégration", "manette, brochage, top‑level", C.accent2]];
   P.forEach(([n, r, t, c], i) => {
-    const x = 0.6 + i * 3.08;
-    card(s, x, 1.6, 2.86, 2.75);
+    const x = 0.6 + i * 4.12;
+    card(s, x, 1.6, 3.88, 2.75);
     s.addShape(S.RECTANGLE, { x: x + 0.22, y: 1.84, w: 0.3, h: 0.3, fill: { color: c }, line: { color: c }, objectName: "Bloc" });
-    text(s, n, { x: x + 0.66, y: 1.78, w: 2.0, h: 0.42, fontSize: 22, bold: true, valign: "middle" });
-    text(s, r, { x: x + 0.22, y: 2.38, w: 2.45, h: 0.35, fontSize: 16, bold: true });
-    text(s, t, { x: x + 0.22, y: 2.8, w: 2.45, h: 1.4, fontSize: 16 });
+    text(s, n, { x: x + 0.66, y: 1.78, w: 3.0, h: 0.42, fontSize: 22, bold: true, valign: "middle" });
+    text(s, r, { x: x + 0.22, y: 2.38, w: 3.45, h: 0.35, fontSize: 16, bold: true });
+    text(s, t, { x: x + 0.22, y: 2.8, w: 3.45, h: 1.4, fontSize: 16 });
   });
   const E = ["Image stable", "Terrain, pièces, chute", "Collisions, lignes, rotation", "Version jouable figée", "Score, manette"];
   E.forEach((t, i) => {
@@ -161,10 +161,10 @@ section("Architecture");
   bloc("Input_Unit", "Kabirou", X[1], 2.3, C.accent2, C.text2);
   bloc("Contrôleur", "Sarah", X[2], 2.3, C.accent5, C.background1);
   bloc("Chemin de données", "Anir", X[3], 2.3, C.accent1, C.background1);
-  bloc("Vue", "Siham", X[4], 2.3, C.accent4, C.background1);
+  bloc("Vue", "Anir", X[4], 2.3, C.accent4, C.background1);
   bloc("Base de temps", "Sarah", X[2], 4.0, C.background2, C.text1);
-  bloc("VGA_Timing", "Siham", X[3], 4.0, C.background2, C.text1);
-  bloc("Sortie vidéo", "Siham", X[4], 4.0, C.background2, C.text1);
+  bloc("VGA_Timing", "Anir", X[3], 4.0, C.background2, C.text1);
+  bloc("Sortie vidéo", "Anir", X[4], 4.0, C.background2, C.text1);
   bloc("Écran VGA", "par l’ADV7123", X[4], 5.7, C.background1, C.text1);
   fl(X[0] + W, 2.125, X[1], 2.6); fl(X[0] + W, 3.525, X[1], 3.05);
   fl(X[1] + W, 2.825, X[2], 2.825); fl(X[2] + W, 2.825, X[3], 2.825, true); fl(X[3] + W, 2.825, X[4], 2.825, true);
@@ -174,7 +174,7 @@ section("Architecture");
 }
 {
   const s = slide("archi", "La couleur se calcule à la volée, sans mémoire",
-    "Intervenant suggéré : Siham.\n\nUne image de 640 par 480 en 12 bits demande 3,7 Mbit. Le FPGA n'en contient que 1,15. Le projet d'origine utilisait donc une mémoire externe, une PLL et une horloge de 100 MHz.\n\nMais l'image d'un Tetris se déduit de 200 cases. Nous calculons la couleur au moment où l'écran demande le pixel.\n\nConséquence : plus de SRAM, plus de PLL, plus de commande de redessin. L'écran montre toujours l'état actuel.");
+    "Intervenant suggéré : Anir.\n\nUne image de 640 par 480 en 12 bits demande 3,7 Mbit. Le FPGA n'en contient que 1,15. Le projet d'origine utilisait donc une mémoire externe, une PLL et une horloge de 100 MHz.\n\nMais l'image d'un Tetris se déduit de 200 cases. Nous calculons la couleur au moment où l'écran demande le pixel.\n\nConséquence : plus de SRAM, plus de PLL, plus de commande de redessin. L'écran montre toujours l'état actuel.");
   image(s, "avant_apres.png", "Chaîne vidéo d'origine et chaîne retenue", 0.6, 1.4, 12.1, 3.95);
   stat(s, "3,7 Mbit", "pour stocker une image", 0.6, 5.35, 3.2, C.accent2);
   stat(s, "1,15 Mbit", "disponibles dans le FPGA", 4.1, 5.35, 3.4);
@@ -212,7 +212,7 @@ section("Le jeu en VHDL");
 }
 {
   const s = slide("jeu", "Trouver la case sous un pixel, sans division",
-    "Intervenant suggéré : Siham.\n\nPour connaître la case d'un pixel il faudrait diviser par 20, ce qui coûte cher en logique. Mais le faisceau avance toujours d'un pixel : deux petits compteurs suffisent, un pour la position dans la case, un pour le numéro de case.\n\nLa vue demande le contenu de la case, puis choisit la couleur. Le panneau de droite fonctionne de la même façon.\n\nDétail important : le convertisseur vidéo retarde la couleur de 60 ns. Nous retardons les synchronisations d'autant, sinon l'image serait décalée.");
+    "Intervenant suggéré : Anir.\n\nPour connaître la case d'un pixel il faudrait diviser par 20, ce qui coûte cher en logique. Mais le faisceau avance toujours d'un pixel : deux petits compteurs suffisent, un pour la position dans la case, un pour le numéro de case.\n\nLa vue demande le contenu de la case, puis choisit la couleur. Le panneau de droite fonctionne de la même façon.\n\nDétail important : le convertisseur vidéo retarde la couleur de 60 ns. Nous retardons les synchronisations d'autant, sinon l'image serait décalée.");
   image(s, "ecran.png", "Organisation de l'écran du jeu", 0.5, 1.4, 8.8, 5.4);
   points(s, ["Deux compteurs par axe suivent le faisceau : 0 à 19 dans la case, puis le numéro de case", "Le terrain répond pendant le même pixel, en moins de 40 ns",
     "Synchronisations retardées de 60 ns, comme la couleur dans le convertisseur"], { x: 9.6, y: 1.8, w: 3.15, h: 4.8, fontSize: 17 });
@@ -275,26 +275,26 @@ section("Vérification et résultats");
   points(s, ["Drapeaux comparés à chaque cycle, 200 cases à chaque changement", "Des erreurs volontaires vérifient que les tests savent échouer"], { x: 0.6, y: 5.4, w: 7.6, h: 1.3 });
 }
 {
-  const s = slide("verif", "Le circuit occupe 9 % du FPGA et tient 60 MHz",
-    "Intervenant suggéré : Anir.\n\n6 304 éléments logiques sur 68 416. Aucune mémoire, aucune PLL.\n\nLe chemin de données représente 85 % de la logique : c'est le prix d'un terrain dans des registres, où les 200 cases sont accessibles en même temps.\n\nLa fréquence maximale est de 60,3 MHz pour 50 demandés. Le chemin le plus long est la lecture du terrain par la vue. Il dispose en réalité de deux cycles, donc la marge réelle est plus grande.");
-  s.addChart(pres.charts.BAR, [{ name: "Fonctions logiques", labels: ["Chemin de données", "Contrôleur", "Vue", "Input_Unit", "Top-level", "VGA_Timing"], values: [5331, 373, 368, 80, 61, 44] }], {
-    x: 0.5, y: 1.4, w: 7.4, h: 5.3, barDir: "bar", chartColors: [C.accent1], barGapWidthPct: 45, showTitle: true, title: "Fonctions logiques par module (total : 6 257)", titleFontSize: 16,
+  const s = slide("verif", "Le circuit occupe 9 % du FPGA et tient 68 MHz",
+    "Intervenant suggéré : Anir.\n\n6 282 éléments logiques sur 68 416. Aucune mémoire, aucune PLL.\n\nLe chemin de données représente 86 % de la logique : c'est le prix d'un terrain dans des registres, où les 200 cases sont accessibles en même temps.\n\nLa fréquence maximale est de 68,2 MHz pour 50 demandés. Le chemin le plus long est le contrôle des collisions : partir de la position de la pièce, lire les cases sous ses quatre blocs et, si elle est bloquée, préparer la pièce suivante, le tout en un cycle.");
+  s.addChart(pres.charts.BAR, [{ name: "Fonctions logiques", labels: ["Chemin de données", "Vue", "Contrôleur", "Input_Unit", "Top-level", "VGA_Timing"], values: [5343, 361, 345, 80, 61, 44] }], {
+    x: 0.5, y: 1.4, w: 7.4, h: 5.3, barDir: "bar", chartColors: [C.accent1], barGapWidthPct: 45, showTitle: true, title: "Fonctions logiques par module (total : 6 234)", titleFontSize: 16,
     titleFontFace: "+mn-lt", titleColor: C.text1, showValue: true, dataLabelPosition: "outEnd", dataLabelFontSize: 14, dataLabelFontFace: "+mn-lt", dataLabelColor: C.text1, dataLabelFormatCode: "# ##0",
     catAxisOrientation: "maxMin", catAxisLabelFontSize: 14, catAxisLabelFontFace: "+mn-lt", catAxisLabelColor: C.text1, valAxisHidden: true, valAxisMaxVal: 6000, valGridLine: { style: "none" }, catGridLine: { style: "none" },
     catAxisLineShow: false, valAxisLineShow: false, showLegend: false, altText: "Diagramme en barres des fonctions logiques par module" });
-  stat(s, "6 304", "éléments logiques sur 68 416", 8.5, 1.45, 4.2, C.accent2);
-  stat(s, "60,3 MHz", "au maximum, pour 50 MHz demandés", 8.5, 3.2, 4.2);
-  stat(s, "3,4 ns", "de marge sur le chemin le plus long", 8.5, 4.95, 4.2);
+  stat(s, "6 282", "éléments logiques sur 68 416", 8.5, 1.45, 4.2, C.accent2);
+  stat(s, "68,2 MHz", "au maximum, pour 50 MHz demandés", 8.5, 3.2, 4.2);
+  stat(s, "5,3 ns", "de marge sur le chemin le plus long", 8.5, 4.95, 4.2);
 }
 {
   const s = slide("verif", "Simulation et carte révèlent des défauts différents",
-    "Intervenant suggéré : Siham ou Sarah.\n\nLa simulation a trouvé des erreurs de quelques cycles, invisibles à l'œil. Exemple : avec « bas » maintenu, les mouvements ne marchaient plus, car les deux minuteries tombaient sur le même cycle.\n\nLa carte a révélé des défauts d'usage. Exemple : la pièce tournait plusieurs fois par appui.\n\nChaque défaut trouvé sur la carte a ensuite reçu son test, pour ne plus revenir.");
+    "Intervenant suggéré : Sarah.\n\nLa simulation a trouvé des erreurs de quelques cycles, invisibles à l'œil. Exemple : avec « bas » maintenu, les mouvements ne marchaient plus, car les deux minuteries tombaient sur le même cycle.\n\nLa carte a révélé des défauts d'usage. Exemple : la pièce tournait plusieurs fois par appui.\n\nChaque défaut trouvé sur la carte a ensuite reçu son test, pour ne plus revenir.");
   table(s, ["Trouvé par", "Défaut", "Correction"], [
     ["Simulation", "mouvements bloqués avec « bas » maintenu", "échéances décalées de deux cycles"],
     ["Simulation", "couleur en retard de 60 ns sur la synchro", "synchro retardée d’autant"],
     ["Parties aléatoires", "fausses fins de partie", "pièce neuve immobile jusqu’à son test"],
     ["Carte", "plusieurs rotations par appui", "détection du front du bouton"],
-    ["Carte", "une pièce neuve écrasait la pile", "fin de partie si elle chevauche des blocs"],
+    ["Carte", "une pièce neuve écrasait ou cachait la pile", "fin de partie, pièce bloquée non dessinée"],
     ["Oscilloscope", "un seul bouton transmis", "broche CE mise à la masse"]], [2.5, 5.0, 4.6], { y: 1.6, rowH: 0.68, fontSize: 17 });
 }
 

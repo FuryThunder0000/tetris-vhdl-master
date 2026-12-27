@@ -633,8 +633,8 @@ the screen still drew that piece over the existing blocks at game over. Branch
 - All 15 regression runs pass. `docs/img/screens/5_game_over.png` replaced.
 - Quartus 13.0 SP1: no error; 6,282 LEs (9 %), 1,597 registers; Fmax 68.19 MHz, worst
   setup slack 5.336 ns, hold 0.391 ns. **Not tested on the board yet.**
-- The PDFs in `docs/` and the class report and slides still show the Step 13 figures and
-  the old game over picture.
+- The PDFs in `docs/`, the class report and the slides use these figures and the new game
+  over picture. The video part is now under Anir's name in all of them.
 
 ## Open questions (waiting for answers)
 

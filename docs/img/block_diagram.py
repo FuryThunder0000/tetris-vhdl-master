@@ -200,9 +200,9 @@ ax.text(161, 108.6, "VGA_CLK (25 MHz, rises mid-pixel)", fontsize=8, ha="center"
 
 # ---------------------------------------------------------------- footer
 ax.text(2, -13.5,
-        "Tetris on the Terasic DE2-70: branch step-13-gamepad. The Step 12 version has run on the board; the "
-        "preview, score, gamepad, drop, hold and pause are checked in simulation only.   "
-        "6,304 LEs (9 %) · Fmax 60.3 MHz for 50 MHz · 14 GHDL testbenches pass.",
+        "Tetris on the Terasic DE2-70: branch main. The game and the gamepad have run on the board; "
+        "every function is also checked in simulation.   "
+        "6,282 LEs (9 %) · Fmax 68.2 MHz for 50 MHz · 14 GHDL testbenches pass.",
         fontsize=9, color="#333333", va="center")
 
 
@@ -223,8 +223,8 @@ def status_page():
                                    fc=colors[0], ec=colors[1], lw=lw, zorder=1))
 
     a.text(2, 150, "Tetris on the DE2-70: verification and project status", fontsize=16, fontweight="bold", va="top")
-    a.text(2, 145.5, "Branch step-13-gamepad. Everything below is checked in simulation (GHDL) and compiled with "
-           "Quartus II 13.0 SP1; the test of the gamepad on the board is the next step.",
+    a.text(2, 145.5, "Branch main. Everything below is checked in simulation (GHDL) and compiled with "
+           "Quartus II 13.0 SP1; the game and the gamepad have run on the board.",
            fontsize=10, color="#444444", va="top")
 
     # ---------------- coverage matrix
@@ -237,7 +237,7 @@ def status_page():
         ("tb_Random_Shape", "period 65,535, never zero, the 7 shapes about 1/7 each", "R"),
         ("tb_VGA_Timing", "640 x 480 @ 60 Hz syncs and visible area, 2 frames", "V"),
         ("tb_Tetris_View", "every pixel of 2 frames vs a reference (panel, pause, game over)", "VW"),
-        ("tb_Tetris_Datapath_board", "CLEAR, MERGE, REMOVE_ROW, row check, cell query (2,873 checks)", "D"),
+        ("tb_Tetris_Datapath_board", "CLEAR, MERGE, REMOVE_ROW, row check, cell query (4,641 checks)", "D"),
         ("tb_Tetris_Datapath_View", "each of the 7 pieces spawned, moved, merged and seen on screen", "VWD"),
         ("tb_Tetris_Datapath_moves", "400 random pieces: CAN_* flags and rotation vs the model", "D"),
         ("tb_Tetris_Controller", "fall / move timing, one rotation per press, preview, 700 spawns", "RC"),
@@ -308,19 +308,19 @@ def status_page():
                            "INTERFACE.md,\ntiming review, board test checklist"),
         ("Phase 3, gamepad logic", "17 shift-register reader, 18 synchroniser,\n19 auto-repeat; hard drop, hold and pause added"),
         ("Extras", "score and next piece on the VGA screen"),
-        ("On the board", "Step 12 version: game playable; two bugs found\nand fixed (rotation repeat, overlapping spawn)"),
+        ("On the board", "game playable, gamepad working; bugs found and\nfixed (rotation repeat, overlapping spawn)"),
         ("Also done", "29 testbenches, 30 image output,\n31 timing and resources (no SignalTap yet)"),
     ]
     todo = [
-        ("Task 33", "board test of the current version, gamepad included\n(docs/BOARD_TEST.md)"),
+        ("Task 33", "full board test of the current version\n(docs/BOARD_TEST.md)"),
         ("Phase 3", "20 to 23: gamepad hardware and measurements"),
         ("Phase 5", "speed levels (the LCD messages were dropped)"),
         ("Phase 6", "34 report, 35 demonstration"),
     ]
     y = panel(131, "Done (simulation + Quartus)", ("#eef6ee", "#2e7d32"), done, 25, "\u2713 ", 2.4)
     y = panel(y - 3, "Not done yet", ("#fdf3e6", "#b26a00"), todo, 17, "\u2022 ", 2.4)
-    nums = [("Logic", "6,304 LEs (9 %), 1,597 registers;\nno RAM block, no PLL, no multiplier"),
-            ("Timing", "Fmax 60.3 MHz on CLOCK_50 (50 MHz needed);\nsetup slack 3.42 ns, hold 0.39 ns"),
+    nums = [("Logic", "6,282 LEs (9 %), 1,597 registers;\nno RAM block, no PLL, no multiplier"),
+            ("Timing", "Fmax 68.2 MHz on CLOCK_50 (50 MHz needed);\nsetup slack 5.34 ns, hold 0.39 ns"),
             ("VGA pins", "leave within 0.06 ns of each other:\nabout 20 ns setup and hold at the DAC"),
             ("Known limit", "with SW15 up and no gamepad connected, DATA\nfloats: the game may move by itself")]
     panel(y - 3, "Key numbers (Quartus, EP2C70F896C6)", ("#eef2f8", "#2f5d8a"), nums, 17, "", 2.4)

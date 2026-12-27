@@ -33,7 +33,7 @@ FAM = {   # remplissage, bordure, texte
     "support": ("#EFEEEA", "#7F7A70", "#45413A"),
     "carte":   ("#FFFFFF", "#6B6B6B", "#2B2B2B"),
 }
-OWNER = {"Siham": "video", "Anir": "jeu", "Sarah": "jeu", "Kabirou": "support"}
+OWNER = {"Anir": "jeu", "Sarah": "jeu", "Kabirou": "support"}
 
 TOTAL_PAGES = 11
 pdf = None
@@ -63,7 +63,7 @@ def new_page(title, subtitle=None, family=None, owner=None):
         ax.text(MARGIN, 7.62, title, fontsize=16, fontweight="bold", color=INK, va="center")
         if subtitle:
             ax.text(MARGIN, 7.30, subtitle, fontsize=9.5, color=MUTED, va="center")
-    ax.text(MARGIN, 0.25, "Tetris_DE2_70 : diagrammes du système · branche step-13-gamepad",
+    ax.text(MARGIN, 0.25, "Tetris_DE2_70 : diagrammes du système · branche main",
             fontsize=8, color=MUTED, va="center")
     ax.text(PAGE_W - MARGIN, 0.25, f"page {page_no} / {TOTAL_PAGES}", fontsize=8, color=MUTED,
             va="center", ha="right")
@@ -208,7 +208,7 @@ def frame(ax, x0, x1, y0, y1, family, title=None, title_pos="tl"):
 def page_cover():
     fig, ax = new_page("Tetris sur FPGA (carte DE2-70) : diagrammes du système",
                        "Du bouton à l'écran, puis le fonctionnement de chaque bloc. "
-                       "Code de la branche step-13-gamepad.")
+                       "Code de la branche main.")
     y = para(ax, MARGIN, 6.95, 6.3,
              "Ce Tetris est entièrement réalisé en matériel : il n'y a ni processeur ni programme. "
              "Le FPGA lit quatre boutons de la carte, ou une manette à 8 boutons. Il fait tomber les pièces dans une grille de "
@@ -241,10 +241,10 @@ def page_cover():
     ax.text(lx, 6.95, "Légende", fontsize=11, fontweight="bold", color=INK, va="center")
     ax.text(lx, 6.68, "Couleurs et responsables", fontsize=9, fontweight="bold", color=MUTED, va="center")
     rows = [("jeu", "Logique du jeu : Controller, Datapath, View",
-             "Sarah (commande), Anir (modèle), Siham (View)"),
-            ("video", "Vidéo : VGA_Timing, sortie vidéo", "Siham"),
+             "Sarah (commande), Anir (modèle, View)"),
+            ("video", "Vidéo : VGA_Timing, sortie vidéo", "Anir"),
             ("support", "Support : synchroniseurs, minuteries, reset", "Kabirou (entrées, top-level), Sarah (10 ms)"),
-            ("carte", "Composants et broches de la carte", "Kabirou (entrées), Siham (DAC, VGA)")]
+            ("carte", "Composants et broches de la carte", "Kabirou (entrées), Anir (DAC, VGA)")]
     yy = 6.38
     for fam, t1, t2 in rows:
         fill, edge, txt = FAM[fam]
@@ -339,13 +339,13 @@ def page_signal_flow():
         owner="Anir", fs=9)
     # vidéo
     vx, vw = 9.05, 1.35
-    box(ax, vx, 5.55, vw, 0.8, "jeu", "Tetris_View", ["couleur du pixel"], owner="Siham", fs=9)
-    box(ax, 9.3, 4.3, 0.95, 0.6, "video", "VGA_Timing", ["640 × 480"], owner="Siham", fs=8.5)
+    box(ax, vx, 5.55, vw, 0.8, "jeu", "Tetris_View", ["couleur du pixel"], owner="Anir", fs=9)
+    box(ax, 9.3, 4.3, 0.95, 0.6, "video", "VGA_Timing", ["640 × 480"], owner="Anir", fs=8.5)
     box(ax, vx, 3.05, vw, 0.9, "video", "Sortie vidéo", ["alignement, mire,", "retard du DAC"],
-        owner="Siham", fs=8.5)
+        owner="Anir", fs=8.5)
     # sorties
     ox, ow = 10.7, 0.92
-    box(ax, ox, 4.25, ow, 0.7, "carte", "DAC", ["ADV7123"], owner="Siham", fs=8.5)
+    box(ax, ox, 4.25, ow, 0.7, "carte", "DAC", ["ADV7123"], owner="Anir", fs=8.5)
     box(ax, 10.72, 2.75, 0.85, 0.6, "carte", "Connecteur", ["VGA"], fs=8.5)
 
     # ---------------- flèches
@@ -690,7 +690,7 @@ def page_datapath():
 def page_view():
     fig, ax = new_page("B3 · Tetris_View : la couleur de chaque pixel",
                        "Pas d'image en mémoire : la couleur est calculée au moment où le faisceau passe.",
-                       "jeu", "Siham")
+                       "jeu", "Anir")
     frame(ax, 2.2, 9.7, 2.3, 7.05, "jeu")
     ins = [(6.5, "validation pixel", "PIXEL_TICK", "cmd"),
            (5.75, "position du faisceau", "PIXEL_X, PIXEL_Y", "data"),
@@ -768,7 +768,7 @@ def page_view():
 # ============================================================================ B4 VGA_Timing
 def page_vga():
     fig, ax = new_page("B4 · VGA_Timing : le balayage de l'écran",
-                       "640 × 480 à 60 Hz : 800 pixels par ligne, 525 lignes par image.", "video", "Siham")
+                       "640 × 480 à 60 Hz : 800 pixels par ligne, 525 lignes par image.", "video", "Anir")
     frame(ax, 2.0, 9.4, 2.3, 7.05, "video")
     io_side(ax, [(4.7, "validation pixel", "PIXEL_TICK (25 MHz)", "cmd")], MARGIN, 1.65, 2.0, "in")
     outs = [(6.25, "synchro horizontale", "H_SYNC", "cmd"),
@@ -823,7 +823,7 @@ def page_vga():
 def page_video_out():
     fig, ax = new_page("B5 · Étage de sortie vidéo (dans le top-level)",
                        "Une suite de registres : chaque colonne est un pixel plus tard (40 ns).",
-                       "video", "Siham")
+                       "video", "Anir")
     frame(ax, 2.05, 9.55, 2.3, 7.05, "video")
     ins = [(6.35, "couleur de la View", "view_color", "data"),
            (5.75, "position x, y", "pixel_x, pixel_y", "data"),

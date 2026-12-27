@@ -154,7 +154,7 @@ story += table(
     ["Fonction", "Ce qu'elle calcule"],
     [
         ["`Empty_board`", "un plateau vide 10 × 20"],
-        ["`Cell_at(b, p, c, r)`", "la case (c, r) avec la pièce qui tombe superposée : ce que `CELL_CONTENT` doit montrer"],
+        ["`Cell_at(b, p, c, r)`", "la case (c, r) avec la pièce qui tombe superposée, sauf si elle chevauche la pile : ce que `CELL_CONTENT` doit montrer"],
         ["`Merged(b, p)`", "le plateau après `MERGE` de la pièce"],
         ["`Removed(b, r)`", "le plateau après `REMOVE_ROW` de la ligne r (lignes 1..r descendent, ligne 0 vidée)"],
         ["`Row_complete(b, r)`", "la ligne r est-elle pleine : ce que `ROW_IS_COMPLETE` doit valoir"],
@@ -231,7 +231,7 @@ story += card("`Tetris_Datapath` : registres du plateau, `CLEAR`, `MERGE`, `REMO
               "après chaque commande, les **200 cases** (`QUERY_CELL` → `CELL_CONTENT`) et les **20 lignes** "
               "(`ROW_IS_COMPLETE`) sont comparées au modèle ; `CAN_MOVE_DOWN` est vérifié pendant chaque chute, et "
               "`PIECE_OVERLAPS` après chaque commande.",
-              "PASS : 2 873 vérifications.",
+              "PASS : 4 641 vérifications.",
               "3 erreurs injectées détectées : décalage d'une ligne dans `REMOVE_ROW`, mauvaise forme "
               "superposée, mauvaise forme fusionnée.")
 
@@ -450,7 +450,7 @@ story += [P("Autre script Python du dépôt, hors simulation : `docs/img/block_d
 
 # ---------------------------------------------------------------- 6. résultats
 story += [CondPageBreak(110 * mm)]
-story += section_header("6", "Résultats", "exécution complète sur step-13-gamepad", "", "video",
+story += section_header("6", "Résultats", "exécution complète sur main", "", "video",
                         "sim/run_all.sh, sim/screenshots.sh")
 story += table(
     ["Testbench", "Temps simulé", "Résultat"],
@@ -460,7 +460,7 @@ story += table(
         ["`tb_Random_Shape`", "2,62 ms", "PASS : période 65 535, jamais 0, 7 valeurs à 1/7"],
         ["`tb_VGA_Timing`", "50,4 ms", "PASS : 2 images, 1 050 lignes, 2 VSYNC"],
         ["`tb_Tetris_View`", "50,4 ms", "PASS : 2 × 307 200 pixels comparés"],
-        ["`tb_Tetris_Datapath_board`", "6,4 µs", "PASS : 2 873 vérifications"],
+        ["`tb_Tetris_Datapath_board`", "8,4 µs", "PASS : 4 641 vérifications"],
         ["`tb_Tetris_Datapath_View`", "302 ms", "PASS : 1 800 cases vérifiées à l'écran"],
         ["`tb_Tetris_Datapath_moves`", "469 µs", "PASS : 400 pièces, 10 880 vérifications de drapeaux"],
         ["`tb_Tetris_Controller`", "652 µs", "PASS : périodes, priorités, 700 pièces"],
@@ -513,6 +513,8 @@ story += table(
          "blocs : maintenant fin de partie (`PIECE_OVERLAPS`), vérifié par `tb_Tetris_Random_Play`."],
         ["Step 12c", "essai sur la carte", "la rotation se répétait toutes les 100 ms, impossible à doser : maintenant une "
          "rotation par appui, vérifié par `tb_Tetris_Controller`."],
+        ["Step 13b", "essai sur la carte", "en fin de partie, la pièce bloquée était dessinée par-dessus la pile : maintenant elle "
+         "n'est plus dessinée, vérifié par `tb_Tetris_Datapath_board` et `tb_Tetris_Random_Play`."],
     ],
     [18, 46, 110])
 story += [P("**Tests de mutation.** Pour vérifier qu'un testbench sait vraiment détecter une erreur, on "
@@ -525,9 +527,9 @@ story += [P("**Tests de mutation.** Pour vérifier qu'un testbench sait vraiment
 story += [sub("Ce que la simulation ne couvre pas")]
 story += bullets([
     "**La carte réelle** : tension, câble, moniteur, DAC physique. Le Step 12 a tourné sur la carte ; "
-    "l'aperçu, le score et la manette restent à essayer avec `docs/BOARD_TEST.md`.",
+    "la manette aussi. La liste complète des essais est dans `docs/BOARD_TEST.md`.",
     "**Le timing réel** : la simulation est fonctionnelle (sans délais de portes). Les marges de "
-    "temps viennent de l'analyse TimeQuest de Quartus (Fmax 60,3 MHz pour 50 MHz demandés).",
+    "temps viennent de l'analyse TimeQuest de Quartus (Fmax 68,2 MHz pour 50 MHz demandés).",
     "**La métastabilité** : un simulateur ne la reproduit pas ; on vérifie seulement la structure "
     "à 2 bascules du synchroniseur.",
     "**La période du top de 10 ms** (`timegen`, 500 000 cycles) n'est vérifiée par aucun testbench : les "

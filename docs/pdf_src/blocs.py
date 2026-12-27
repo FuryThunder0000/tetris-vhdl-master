@@ -35,10 +35,10 @@ toc_rows = [
     ["5", "Synchroniseur SW16 et SW15", "Kabirou", "`Synchroniser.vhd`"],
     ["6", "Tetris_Controller (avec Random_Shape)", "Sarah", "`Tetris_Controller.vhd`, `Random_Shape.vhd`"],
     ["7", "Tetris_Datapath", "Anir", "`Tetris_Datapath.vhd`"],
-    ["8", "Tetris_View", "Siham", "`Tetris_View.vhd`"],
-    ["9", "VGA_Timing", "Siham", "`VGA_Timing.vhd`"],
-    ["10", "Sortie vidéo", "Siham", "`Tetris_DE2_70.vhd`"],
-    ["11", "ADV7123 (DAC) et connecteur VGA", "Siham", "`.qsf`, `Tetris_DE2_70.vhd`"],
+    ["8", "Tetris_View", "Anir", "`Tetris_View.vhd`"],
+    ["9", "VGA_Timing", "Anir", "`VGA_Timing.vhd`"],
+    ["10", "Sortie vidéo", "Anir", "`Tetris_DE2_70.vhd`"],
+    ["11", "ADV7123 (DAC) et connecteur VGA", "Anir", "`.qsf`, `Tetris_DE2_70.vhd`"],
     ["A", "Annexe : paquetages communs", "", "`tetris_package.vhd`, `vga_package.vhd`"],
 ]
 story += table(["#", "Bloc", "Responsable", "Fichiers"], toc_rows, [8, 76, 26, 64])
@@ -133,8 +133,8 @@ story += bullets([
     "`create_clock` : `CLOCK_50`, période 20 ns. C'est la seule horloge de la logique.",
     "`create_generated_clock` : déclare `vga_clk_r` comme horloge divisée par 2, pour que "
     "TimeQuest connaisse la broche `VGA_CLK`.",
-    "Résultat Quartus 13.0 SP1 (Step 13) : 6 304 LE (9 % du EP2C70), 1 597 registres, Fmax "
-    "60,3 MHz pour 50 MHz demandés, pire marge de setup 3,420 ns.",
+    "Résultat Quartus 13.0 SP1 (Step 13b) : 6 282 LE (9 % du EP2C70), 1 597 registres, Fmax "
+    "68,2 MHz pour 50 MHz demandés, pire marge de setup 5,336 ns.",
 ])
 
 # ---------------------------------------------------------------- 3. Input_Unit
@@ -470,7 +470,8 @@ story += bullets([
     "L'ancien code le forçait à '1'.",
     "`PIECE_OVERLAPS` vaut '1' si un bloc de la pièce est **déjà** sur une case pleine. Un mouvement ne "
     "peut pas causer cela (les `CAN_*` l'interdisent) ; seule une pièce qui apparaît sur la pile le "
-    "peut. Le contrôleur ne le lit qu'au test d'apparition.",
+    "peut. Le contrôleur ne le lit qu'au test d'apparition. Dans le code, c'est une copie du signal interne "
+    "`overlaps`, que `CellQuery` lit aussi (7.5).",
 ])
 story += [sub("7.4 Le plateau : CLEAR, REMOVE_ROW, MERGE")]
 story += [excerpt("Tetris_Datapath.vhd", r"Board_rtl : process", r"end process")]
@@ -486,10 +487,12 @@ story += [sub("7.5 Ce que la View lit : CellQuery")]
 story += [excerpt("Tetris_Datapath.vhd", r"CellQuery : process", r"end process")]
 story += bullets([
     "Sortie par défaut : la case du plateau demandée (un multiplexeur 200 vers 1). Si l'un des "
-    "4 blocs de la pièce qui tombe est sur cette case, on la remplace par la pièce.",
+    "4 blocs de la pièce qui tombe est sur cette case, on la remplace par la pièce. Exception : "
+    "si la pièce est sur des cases pleines (`overlaps = 1`, apparition bloquée), elle n'est pas "
+    "dessinée et la pile reste visible en fin de partie.",
     "C'est combinatoire et lu à chaque pixel. La View lui laisse un pixel entier (40 ns, "
-    "2 cycles). C'est le **chemin critique** du design : `v_cell` → `CellQuery` → `COLOR`, avec "
-    "3,4 ns de marge même en comptant un seul cycle de 20 ns.",
+    "2 cycles). Le **chemin critique** du design est ailleurs : de la position de la pièce aux "
+    "drapeaux de collision, puis au contrôleur, avec 5,3 ns de marge sur un cycle de 20 ns.",
     "`RowCheck` (juste au-dessus dans le fichier) fait la même chose pour une ligne : "
     "`ROW_IS_COMPLETE = 1` si les 10 cases de `ROW_INDEX` sont pleines.",
 ])
@@ -504,7 +507,7 @@ story += bullets([
 
 # ---------------------------------------------------------------- 8. View
 story += [CondPageBreak(110 * mm)]
-story += section_header("8", "Tetris_View", "rendu pixel par pixel", "Siham", "mvc",
+story += section_header("8", "Tetris_View", "rendu pixel par pixel", "Anir", "mvc",
                         "Tetris_View.vhd")
 story += [
     P("La View calcule la couleur de chaque pixel **au moment où le faisceau passe**, à partir "
@@ -578,7 +581,7 @@ story += [P("`tb_Tetris_View` : deux images rendues depuis un plateau de test, l
 
 # ---------------------------------------------------------------- 9. VGA_Timing
 story += [CondPageBreak(110 * mm)]
-story += section_header("9", "VGA_Timing", "640 × 480, pixel 25 MHz", "Siham", "video",
+story += section_header("9", "VGA_Timing", "640 × 480, pixel 25 MHz", "Anir", "video",
                         "VGA_Timing.vhd")
 story += [
     P("`VGA_Timing` produit le balayage de l'écran : la position du pixel courant "
@@ -612,7 +615,7 @@ story += [P("`tb_VGA_Timing` : période de HSYNC 32 µs avec 96 pixels bas comme
 
 # ---------------------------------------------------------------- 10. Sortie vidéo
 story += [CondPageBreak(110 * mm)]
-story += section_header("10", "Sortie vidéo", "alignement, mire, délai DAC", "Siham", "video",
+story += section_header("10", "Sortie vidéo", "alignement, mire, délai DAC", "Anir", "video",
                         "Tetris_DE2_70.vhd")
 story += [
     P("« Sortie vidéo » n'est pas une entité séparée : ce sont trois process et quelques "
@@ -665,7 +668,7 @@ story += bullets([
 # ---------------------------------------------------------------- 11. ADV7123
 story += [CondPageBreak(110 * mm)]
 story += section_header("11", "ADV7123 (DAC) et connecteur VGA",
-                        "RGB 10 bits, synchros, horloge 25 MHz", "Siham", "ext",
+                        "RGB 10 bits, synchros, horloge 25 MHz", "Anir", "ext",
                         "Tetris_DE2_70.qsf, .vhd")
 story += [
     P("L'ADV7123 est un composant de la carte, pas du VHDL : c'est un convertisseur "
