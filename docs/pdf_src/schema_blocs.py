@@ -57,12 +57,12 @@ box(645, 190, 190, 72, "Synchroniseur", "SW16, SW15, 2 bascules", "infra", "Kabi
 
 box(45, 312, 230, 80, "Tetris_Controller", "règles, minuteries, score", "mvc", "Sarah")
 box(330, 312, 230, 80, "Tetris_Datapath", "terrain, pièce, collisions", "mvc", "Anir")
-box(615, 312, 215, 80, "Tetris_View", "rendu pixel par pixel", "mvc", "Siham")
+box(615, 312, 215, 80, "Tetris_View", "rendu pixel par pixel", "mvc", "Anir")
 
-box(330, 450, 230, 80, "VGA_Timing", "640x480, pixel 25 MHz", "video", "Siham")
-box(615, 450, 215, 80, "Sortie vidéo", "alignement, mire, délai DAC", "video", "Siham")
+box(330, 450, 230, 80, "VGA_Timing", "640x480, pixel 25 MHz", "video", "Anir")
+box(615, 450, 215, 80, "Sortie vidéo", "alignement, mire, délai DAC", "video", "Anir")
 box(330, 612, 500, 72, "ADV7123 (DAC), connecteur VGA", "RGB 10 bits, synchros, horloge 25 MHz",
-    "ext", "Siham")
+    "ext", "Anir")
 
 line([(120, 82), (120, 190)])
 line([(160, 190), (160, 82)])

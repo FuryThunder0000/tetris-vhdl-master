@@ -196,8 +196,9 @@ The original MVC structure, entity names and signal names are kept. What changed
   - [MIGRATION.md](docs/MIGRATION.md): step-by-step record, decisions, results;
   - [BOARD_TEST.md](docs/BOARD_TEST.md): board test procedure;
   - a block diagram (PNG and PDF) and screenshots rendered in simulation;
-  - PDFs in French: the code block by block, the state machines, the simulation, the
-    system diagrams. `docs/pdf_src/build_all.sh` rebuilds every PDF;
+  - PDFs in French: a comparison of the original and final versions
+    ([Tetris_DE2_70_comparaison.pdf](docs/Tetris_DE2_70_comparaison.pdf)), the code block by
+    block, the state machines, the simulation, the system diagrams. `docs/pdf_src/build_all.sh` rebuilds every PDF;
   - the class report (PDF) and slides (PowerPoint), in French, in
     [class_project_docs/](docs/class_project_docs/).
 

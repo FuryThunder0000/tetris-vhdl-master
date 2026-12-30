@@ -382,12 +382,12 @@ save(f, "oscillo.png")
 
 # ================================================================ 10. ressources
 f, ax = plt.subplots(figsize=(9.6 * K, 3.4 * K))
-mods = [("Tetris_Datapath", 5331), ("Tetris_Controller", 373), ("Tetris_View", 368), ("Input_Unit", 80),
+mods = [("Tetris_Datapath", 5343), ("Tetris_View", 361), ("Tetris_Controller", 345), ("Input_Unit", 80),
         ("Top-level", 61), ("VGA_Timing", 44)]
 ys = range(len(mods))[::-1]
 ax.barh(list(ys), [v for _, v in mods], height=0.55, color=BAR)
 for y, (n, v) in zip(ys, mods):
-    ax.text(v + 70, y, f"{v:,}".replace(",", " ") + f" ({100 * v / 6257:.1f} %)".replace(".", ","), fontsize=8, va="center", color=INK)
+    ax.text(v + 70, y, f"{v:,}".replace(",", " ") + f" ({100 * v / 6234:.1f} %)".replace(".", ","), fontsize=8, va="center", color=INK)
 ax.set_yticks(list(ys), [n for n, _ in mods], fontsize=7.6)
 ax.set_xlim(0, 7300)
 ax.set_xticks([])
@@ -398,7 +398,7 @@ save(f, "le_modules.png")
 
 f, ax = plt.subplots(figsize=(10.4 * K, 4.4 * K))
 steps = [("2", 4634), ("4", 4639), ("6", 4639), ("8", 4644), ("9", 5599), ("10", 5633), ("11", 5633), ("12", 5679), ("12c", 5734),
-         ("14", 6043), ("13", 6304)]
+         ("14", 6043), ("13", 6304), ("13b", 6282)]
 x = range(len(steps))
 ax.bar(list(x), [v for _, v in steps], width=0.62, color=BAR)
 for i, (n, v) in enumerate(steps):

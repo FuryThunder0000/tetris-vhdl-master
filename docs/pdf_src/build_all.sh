@@ -31,6 +31,9 @@ cp sim/out/tb_Tetris_View.ppm sim/out/tb_Tetris_Datapath_View.ppm "$TMP/"
 "$PY" docs/pdf_src/simu_fig.py "$TMP/simu"
 "$PY" docs/pdf_src/simu.py "$OUT/Tetris_DE2_70_simulation.pdf" "$TMP/simu" "$TMP"
 
+"$PY" docs/pdf_src/comparaison_fig.py "$TMP/compare"
+"$PY" docs/pdf_src/comparaison.py "$OUT/Tetris_DE2_70_comparaison.pdf" "$TMP/compare"
+
 if [ -f CLAUDE.md ]; then
 	"$PY" docs/pdf_src/brief.py CLAUDE.md docs/pdf_src/brief_status.md "$OUT/Tetris_Migration_Brief.pdf"
 else

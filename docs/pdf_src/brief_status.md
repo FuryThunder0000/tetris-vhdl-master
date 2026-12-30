@@ -1,6 +1,6 @@
-# Status of this brief (25 December 2026)
+# Status of this brief (27 December 2026)
 
-The brief on the previous pages is the original text, unchanged. This part says what was decided, what was done differently and what is left. It describes branch `step-13-gamepad`; the full record is `docs/MIGRATION.md`.
+The brief on the previous pages is the original text, unchanged. This part says what was decided, what was done differently and what is left. It describes branch `main`; the full record is `docs/MIGRATION.md`.
 
 ## Answers to the open questions
 
@@ -13,7 +13,7 @@ The brief on the previous pages is the original text, unchanged. This part says 
 ## Steps
 
 - **Steps 0 to 12:** done. The Step 12 version has run on the board.
-- **Step 13 (gamepad):** the logic is done and tested in simulation with a model of the 74HC165. Still to do: the test with the real gamepad (`docs/BOARD_TEST.md`).
+- **Step 13 (gamepad):** the logic is done and tested in simulation with a model of the 74HC165. The gamepad also works on the board. Still to do: the full checklist (`docs/BOARD_TEST.md`).
 - **Step 14 (extras):** score and next piece are done. Speed levels are not done.
 - **Step 15 (verification):** done. 14 self-checking testbenches (15 runs) pass; the frame dumps and the README instructions are in place.
 
@@ -29,7 +29,7 @@ The brief on the previous pages is the original text, unchanged. This part says 
 
 ## Definition of done
 
-- **Clean compile for EP2C70F896C6:** yes, with Quartus II 13.0 SP1. 6,304 logic elements (9 %), Fmax 60.3 MHz for 50 MHz, setup slack 3.42 ns. No SRAM, framebuffer, `REDRAW` or 100 MHz clock left.
+- **Clean compile for EP2C70F896C6:** yes, with Quartus II 13.0 SP1. 6,282 logic elements (9 %), Fmax 68.2 MHz for 50 MHz, setup slack 5.34 ns. No SRAM, framebuffer, `REDRAW` or 100 MHz clock left.
 - **Playable with the KEY buttons:** yes.
 - **Interface document matches the code:** yes (`docs/INTERFACE.md`).
 - **All testbenches pass:** yes.

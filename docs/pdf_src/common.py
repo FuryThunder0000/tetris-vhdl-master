@@ -19,8 +19,8 @@ from reportlab.platypus import (CondPageBreak, Image, KeepTogether, PageBreak, P
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))   # racine du dépôt
-BRANCH = "step-13-gamepad"
-COMMIT = "c9435a2"                                        # dernier commit qui change le code
+BRANCH = "main"
+COMMIT = "11d7a05"                                        # dernier commit qui change le code
 
 # ---------------------------------------------------------------- polices
 FONTS = os.path.join(os.path.dirname(matplotlib.__file__), "mpl-data", "fonts", "ttf")

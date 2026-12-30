@@ -2,7 +2,7 @@
 
 Usage: python rapport.py <sortie.pdf> <dossier_figures>
 Les noms de la page de garde sont dans EQUIPE et ENCADRANT ci-dessous.
-Les résultats chiffrés viennent de sim/run_all.sh et des rapports Quartus du commit c9435a2.
+Les résultats chiffrés viennent de sim/run_all.sh et des rapports Quartus du commit d3ed738 (branche main).
 """
 import os
 import sys
@@ -11,7 +11,7 @@ from rapport_outils import *  # noqa: F401,F403
 
 OUT, FIG = sys.argv[1:3]
 TITRE = "Conception et réalisation d'un jeu Tetris sur FPGA en VHDL"
-EQUIPE = ["Anir Bouzit", "Siham Boutzount", "Sarah Bandar Ali", "Kabirou"]
+EQUIPE = ["Anir Bouzit", "Sarah Bandar Ali", "Kabirou"]
 ENCADRANT = "Mr. Hajji Bekkay"
 MODULE = "Logique programmable (FPGA) et systèmes embarqués"
 ANNEE = "2026 – 2027"
@@ -51,7 +51,7 @@ def liminaires(tocs):
         "défauts du jeu. Nous avons aussi conçu une manette à huit boutons, avec filtrage RC, triggers de Schmitt et registre à "
         "décalage 74HC165, lue par le FPGA sur trois fils.",
         "Quatorze bancs de test vérifient automatiquement le circuit. L'un d'eux joue deux cents parties complètes contre un modèle "
-        "de référence. Le circuit final occupe 6 304 éléments logiques, soit 9 % du FPGA, et peut fonctionner jusqu'à 60,3 MHz "
+        "de référence. Le circuit final occupe 6 282 éléments logiques, soit 9 % du FPGA, et peut fonctionner jusqu'à 68,2 MHz "
         "pour 50 MHz demandés. Le jeu a été essayé sur la carte avec la manette, dont la mise au point à l'oscilloscope est décrite.")
     d.P("**Mots-clés :** FPGA, VHDL, Tetris, VGA, machine à états, chemin de données, 74HC165, vérification, Cyclone II.")
     d.h3("Abstract")
@@ -60,7 +60,7 @@ def liminaires(tocs):
         "pixel-scan renderer, moved the whole circuit to a single 50 MHz clock and fixed several game defects. We also designed an "
         "eight-button gamepad with RC debouncing, Schmitt triggers and a 74HC165 shift register, read by the FPGA over three wires. "
         "Fourteen self-checking testbenches verify the design; one of them plays two hundred complete games against a reference model. "
-        "The final circuit uses 6,304 logic elements (9 % of the device) and reaches 60.3 MHz for the required 50 MHz.*")
+        "The final circuit uses 6,282 logic elements (9 % of the device) and reaches 68.2 MHz for the required 50 MHz.*")
     d.P("**Keywords:** FPGA, VHDL, Tetris, VGA, finite-state machine, datapath, 74HC165, verification, Cyclone II.")
     for t, toc in zip(("Table des matières", "Liste des figures", "Liste des tableaux"), tocs):
         if t == "Liste des tableaux":
@@ -142,11 +142,10 @@ def chapitre1():
         ["Entrées", "boutons lus sans synchronisation", "synchroniseurs, manette"],
         ["Vérification", "aucun banc de test fourni", "14 bancs de test automatiques"]], [26, 66, 68])
     d.section("Organisation de l'équipe")
-    d.P(f"Le projet est réalisé à quatre. Chacun est responsable d'un domaine et de ses fichiers, ce qui limite les modifications "
+    d.P(f"Le projet est réalisé à trois. Chacun est responsable de ses domaines et de ses fichiers, ce qui limite les modifications "
         f"simultanées d'un même fichier (tableau {R('t_equipe')}).")
     d.table("t_equipe", "Répartition des responsabilités", ["Membre", "Domaine", "Modules et livrables"], [
-        ["Siham", "vidéo", "`VGA_Timing`, `Tetris_View`, sortie vers le DAC, mire de test"],
-        ["Anir", "modèle de jeu, coordination", "`tetris_package`, `Tetris_Datapath`, dossier de simulation, mesures, assemblage du rapport"],
+        ["Anir", "modèle de jeu, vidéo, coordination", "`tetris_package`, `Tetris_Datapath`, `VGA_Timing`, `Tetris_View`, sortie vers le DAC, mire de test, dossier de simulation, mesures, assemblage du rapport"],
         ["Sarah", "contrôle du jeu", "`Tetris_Controller`, `Random_Shape`, base de temps, score"],
         ["Kabirou", "entrées, matériel, intégration", "top-level, brochage, `Input_Unit`, circuit de la manette"]], [22, 46, 92])
     d.section("Démarche")
@@ -227,7 +226,8 @@ def chapitre3():
     d.P("Le chemin de données contient deux registres : le terrain de 200 cases et la pièce qui tombe. **La pièce n'est pas écrite dans le "
         "terrain tant qu'elle bouge.** Elle y est copiée une seule fois, par l'ordre `MERGE`, quand elle se pose. Il n'y a donc rien à "
         "effacer à chaque mouvement. Lorsque la vue demande une case, le circuit répond avec le terrain, remplacé par la pièce si l'un de "
-        "ses quatre blocs s'y trouve.")
+        "ses quatre blocs s'y trouve. Une seule exception : une pièce apparue sur des cases remplies n'est pas dessinée, pour que la pile reste "
+        "visible en fin de partie.")
     d.h3("Collisions")
     d.P("Les drapeaux `CAN_*` sont calculés en permanence. Chacun part de 1 et passe à 0 dès qu'un seul des quatre blocs est bloqué, par un "
         f"bord ou par une case remplie. L'extrait {R('c_can')} montre le cas du mouvement vers la gauche.")
@@ -373,7 +373,7 @@ def chapitre5():
         ["`tb_Random_Shape`", "période de 65 535, jamais 0, sept formes à 1/7 chacune"],
         ["`tb_VGA_Timing`", "durées et positions des synchronisations sur 2 images"],
         ["`tb_Tetris_View`", "307 200 pixels par image comparés à une référence, sur 2 images"],
-        ["`tb_Tetris_Datapath_board`", "200 cases relues après chaque ordre, 2 873 vérifications"],
+        ["`tb_Tetris_Datapath_board`", "200 cases relues après chaque ordre, 4 641 vérifications"],
         ["`tb_Tetris_Datapath_moves`", "400 pièces au hasard, 10 880 vérifications de drapeaux"],
         ["`tb_Tetris_Datapath_View`", "les 7 pièces à la bonne place à l'écran, 1 800 cases"],
         ["`tb_Tetris_Controller`", "périodes, priorités, une rotation par appui, 700 pièces"],
@@ -400,16 +400,16 @@ def chapitre5():
     d.section("Résultats de synthèse", need=95)
     d.P(f"Le tableau {R('t_synth')} rassemble les résultats du circuit final, manette comprise. La compilation se termine sans erreur.")
     d.table("t_synth", "Synthèse avec Quartus II 13.0 SP1, EP2C70F896C6", ["Grandeur", "Résultat", "Disponible ou exigé"], [
-        ["Éléments logiques", "6 304 (9 %)", "68 416"], ["Registres", "1 597", ""], ["Broches", "61 (10 %)", "622"],
-        ["Mémoire interne, PLL, multiplieurs", "0", ""], ["Fréquence maximale", "60,3 MHz", "50 MHz"],
-        ["Marge de setup la plus faible", "3,420 ns", "> 0"], ["Marge de hold la plus faible", "0,391 ns (modèle lent)", "> 0"]], [66, 52, 42])
+        ["Éléments logiques", "6 282 (9 %)", "68 416"], ["Registres", "1 597", ""], ["Broches", "61 (10 %)", "622"],
+        ["Mémoire interne, PLL, multiplieurs", "0", ""], ["Fréquence maximale", "68,2 MHz", "50 MHz"],
+        ["Marge de setup la plus faible", "5,336 ns", "> 0"], ["Marge de hold la plus faible", "0,391 ns (modèle lent)", "> 0"]], [66, 52, 42])
     d.P("La fréquence maximale se déduit de la marge :")
-    d.eq("e_fmax", r"f_{max} = \dfrac{1}{T - t_{marge}} = \dfrac{1}{20 - 3{,}420\ \mathrm{ns}} \approx 60{,}3\ \mathrm{MHz}")
-    d.P("Le chemin le plus long part du compteur de ligne de la vue, traverse la sélection d'une case parmi 200 dans le chemin de données et "
-        "arrive au registre de couleur. L'outil l'analyse sur un cycle de 20 ns, alors qu'il dispose en réalité d'un pixel entier, soit "
-        "40 ns. La marge réelle est donc plus large que la valeur affichée.")
-    d.figure("f_mod", "le_modules.png", "Fonctions combinatoires par module (total : 6 257)")
-    d.P(f"Le chemin de données représente 85 % de la logique (figure {R('f_mod')}). C'est le prix d'un terrain rangé dans des registres : les 200 "
+    d.eq("e_fmax", r"f_{max} = \dfrac{1}{T - t_{marge}} = \dfrac{1}{20 - 5{,}336\ \mathrm{ns}} \approx 68{,}2\ \mathrm{MHz}")
+    d.P("Le chemin le plus long part de la position de la pièce qui tombe, traverse le contrôle des collisions et arrive aux registres du "
+        "contrôleur qui contiennent la pièce suivante. En un seul cycle de 20 ns, le circuit doit lire les cases situées sous les quatre blocs, décider "
+        "si la pièce est bloquée et, dans ce cas, préparer la pièce suivante.")
+    d.figure("f_mod", "le_modules.png", "Fonctions combinatoires par module (total : 6 234)")
+    d.P(f"Le chemin de données représente 86 % de la logique (figure {R('f_mod')}). C'est le prix d'un terrain rangé dans des registres : les 200 "
         "cases sont toutes accessibles en même temps, ce qui permet de contrôler les collisions et de supprimer une ligne en un seul cycle. "
         f"La figure {R('f_step')} montre l'effet de chaque ajout ; le contrôle réel de la rotation a été la fonction la plus coûteuse, avec "
         "environ 950 éléments logiques.")
@@ -420,13 +420,13 @@ def chapitre5():
     d.section("Essais sur la carte")
     d.P("La première version jouable a été essayée sur la carte avec les boutons `KEY`. Un léger décalage de l'image, visible sur la "
         "mire, a été corrigé par le réglage de position du moniteur. Ces essais ont surtout révélé deux défauts de jeu que les tests ne "
-        f"cherchaient pas (tableau {R('t_bugs')}). La version finale a ensuite été essayée avec la manette, qui commande bien le jeu.")
+        f"cherchaient pas (tableau {R('t_bugs')}). La version avec manette a ensuite été essayée à son tour : la manette commande bien le jeu.")
     d.table("t_bugs", "Principales anomalies trouvées et corrigées", ["Trouvée par", "Anomalie", "Correction"], [
         ["simulation du contrôleur", "avec « bas » maintenu, gauche, droite et rotation ne répondaient plus : les deux minuteries tombaient sur le même cycle", "mouvements décalés de deux cycles"],
         ["simulation du circuit complet", "synchronisations en avance de 60 ns sur la couleur", "retard équivalent à celui du DAC"],
         ["parties aléatoires", "une pièce neuve pouvait bouger avant son test d'apparition : fausses fins de partie", "pièce immobile jusqu'au test"],
         ["essai sur la carte", "la rotation se répétait tant que le bouton était maintenu", "une rotation par appui"],
-        ["essai sur la carte", "une pièce apparue sur la pile effaçait des blocs", "fin de partie si la pièce chevauche la pile"],
+        ["essai sur la carte", "une pièce apparue sur la pile effaçait des blocs, puis les cachait en fin de partie", "fin de partie si la pièce chevauche la pile ; pièce bloquée non dessinée"],
         ["oscilloscope", "la manette ne transmettait qu'un bouton", "broche `CE` du 74HC165 mise à la masse"]], [34, 78, 48])
     d.section("Discussion et limites")
     d.P("Le partage entre simulation et essais réels est instructif. La simulation a trouvé des erreurs de quelques cycles, impossibles à voir à "
@@ -464,7 +464,7 @@ def fin():
             "C. E. Cummings, *Clock Domain Crossing (CDC) Design & Verification Techniques Using SystemVerilog*, SNUG Boston, 2008.",
             "B. Hajji, *Conception des systèmes VLSI : le langage VHDL*, support de cours, ENSA Oujda.",
             "Équipe du projet, *Gamepad Circuit Design with 74HC165 Shift Register*, document interne, 2026.",
-            "Équipe du projet, dépôt du projet, branche `step-13-gamepad`. https://github.com/FuryThunder0000/tetris-vhdl-master"]
+            "Équipe du projet, dépôt du projet, branche `main`. https://github.com/FuryThunder0000/tetris-vhdl-master"]
     st = ParagraphStyle("ref", parent=left, leftIndent=24, firstLineIndent=-24, spaceAfter=6)
     for i, r in enumerate(refs, 1):
         d.add(Paragraph(f"[{i}]&nbsp;&nbsp;" + md(r).replace("{S}", "9"), st))
