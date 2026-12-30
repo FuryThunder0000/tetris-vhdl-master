@@ -541,6 +541,37 @@ go(ax, [(3.93, 0.9), (4.88, 1.925)], "200 cases,\ndrapeaux", (4.5, 1.2), "left")
 go(ax, [(5.5, 1.925), (5.5, 1.025)], "rejoue", (5.57, 1.6), "left")
 go(ax, [(5.4, 0.475), (5.4, 0.15), (0.75, 0.15), (0.75, 1.925)], "terrain connu du joueur", (2.0, 0.15))
 save(f, "r_parties.png")
+# ================================================================ 12. LFSR (présentation)
+f, ax = plt.subplots(figsize=(8.6, 2.2))
+ax.set_xlim(0, 8.6)
+ax.set_ylim(0, 2.2)
+ax.set_aspect("equal")
+ax.axis("off")
+LW, LX, LY = 0.42, 1.05, 1.0                       # bit 15 à gauche ; décalage vers la gauche
+bit_x = lambda n: LX + (15 - n) * LW + LW / 2
+for n in range(16):
+    tap, win = n in (15, 13, 12, 10), n in (10, 5, 0)
+    ax.add_patch(Rectangle((LX + (15 - n) * LW, LY), LW, 0.42, facecolor="#F3D3F3" if tap else "white", edgecolor=INK, lw=1.1, zorder=3))
+    ax.text(bit_x(n), LY + 0.21, str(n), fontsize=8.6, ha="center", va="center", color=INK, zorder=4, fontweight="bold" if tap or win else "normal")
+ax.text(LX - 0.1, LY + 0.21, "lfsr", fontsize=9, ha="right", va="center", family="DejaVu Sans Mono", color=INK)
+MAG = "#B513B5"
+ax.plot([bit_x(15), bit_x(15)], [LY + 0.42, 1.88], color=MAG, lw=1.4)
+for n in (13, 12, 10):
+    ax.plot([bit_x(n), bit_x(n)], [LY + 0.42, 1.8], color=MAG, lw=1.4)
+    ax.add_patch(Circle((bit_x(n), 1.88), 0.1, facecolor="white", edgecolor=MAG, lw=1.4, zorder=5))
+    ax.plot([bit_x(n) - 0.1, bit_x(n) + 0.1], [1.88, 1.88], color=MAG, lw=1.2, zorder=6)
+    ax.plot([bit_x(n)] * 2, [1.78, 1.98], color=MAG, lw=1.2, zorder=6)
+ax.plot([bit_x(15), LX + 16 * LW + 0.3, LX + 16 * LW + 0.3], [1.88, 1.88, LY + 0.21], color=MAG, lw=1.4, zorder=2)
+ax.add_patch(FancyArrowPatch((LX + 16 * LW + 0.3, LY + 0.21), (LX + 16 * LW, LY + 0.21), arrowstyle="-|>", mutation_scale=10, lw=1.4, color=MAG, shrinkA=0, shrinkB=0))
+ax.text(5.6, 2.03, "OU exclusif des bits 15, 13, 12 et 10 : le nouveau bit 0", fontsize=8.2, color=MAG, ha="center", va="center")
+for n in (10, 5, 0):
+    ax.plot([bit_x(n), bit_x(n)], [LY, 0.62], color=ACC, lw=1.4)
+ax.plot([bit_x(10), bit_x(0)], [0.62, 0.62], color=ACC, lw=1.4)
+ax.add_patch(FancyArrowPatch((bit_x(5), 0.62), (bit_x(5), 0.4), arrowstyle="-|>", mutation_scale=10, lw=1.4, color=ACC, shrinkA=0, shrinkB=0))
+ax.add_patch(FancyBboxPatch((bit_x(5) - 2.15, 0.04), 4.3, 0.36, boxstyle="round,pad=0,rounding_size=0.08", facecolor=FILL, edgecolor=ACC, lw=1.2))
+ax.text(bit_x(5), 0.22, "0 à 6 : une des 7 pièces ; 7 : on recommence", fontsize=8.6, ha="center", va="center", color=ACC, fontweight="bold")
+ax.text(0.95, 0.22, "décalage vers la gauche\nà chaque cycle de 20 ns", fontsize=7.6, color=MUTED, va="center")
+save(f, "lfsr.png")
 for n in ("2_playing", "5_game_over", "6_pause"):      # terrain et panneau seulement, pour les diapositives
     Image.open(os.path.join(ROOT, "docs", "img", "screens", n + ".png")).convert("RGB").crop((0, 0, 660, 832)).save(
         os.path.join(OUT, n + "_c.png"))
