@@ -1171,7 +1171,7 @@ def page_input():
           "mélange de deux lectures. CLK n'est qu'une sortie, elle ne cadence rien dans le FPGA.",
           ["chaque bouton seul donne le bon bit, et lui seul ;",
            "des boutons qui changent pendant une lecture ne donnent jamais un mélange ;",
-           "pas encore testé avec la vraie manette : SW15 en bas si elle n'est pas branchée."]),
+           "vérifié sur la vraie manette à l'analyseur logique ; SW15 en bas si elle n'est pas branchée."]),
          (repeat_drawing, "Kabirou",
           "Transformer gauche ou droite maintenu en une suite d'impulsions, une par colonne.",
           "L'appui donne une impulsion tout de suite, une deuxième après 200 ms, puis une toutes les 50 ms. "

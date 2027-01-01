@@ -16,6 +16,7 @@ ENCADRANT = "Mr. Hajji Bekkay"
 MODULE = "Logique programmable (FPGA) et systèmes embarqués"
 ANNEE = "2026 – 2027"
 SHOT = os.path.join(ROOT, "docs", "img", "screens")
+PHOTO = os.path.join(ROOT, "docs", "img", "board")
 d = Doc(FIG)
 R = d.ref
 
@@ -52,7 +53,8 @@ def liminaires(tocs):
         "décalage 74HC165, lue par le FPGA sur trois fils.",
         "Quatorze bancs de test vérifient automatiquement le circuit. L'un d'eux joue deux cents parties complètes contre un modèle "
         "de référence. Le circuit final occupe 6 282 éléments logiques, soit 9 % du FPGA, et peut fonctionner jusqu'à 68,2 MHz "
-        "pour 50 MHz demandés. Le jeu a été essayé sur la carte avec la manette, dont la mise au point à l'oscilloscope est décrite.")
+        "pour 50 MHz demandés. Le jeu a été essayé sur la carte avec la manette : ses huit boutons et son filtre ont été mesurés à l'analyseur "
+        "logique et à l'oscilloscope.")
     d.P("**Mots-clés :** FPGA, VHDL, Tetris, VGA, machine à états, chemin de données, 74HC165, vérification, Cyclone II.")
     d.h3("Abstract")
     d.P("*This report presents a Tetris game built entirely in hardware, described in VHDL and implemented on the Terasic DE2-70 board "
@@ -125,7 +127,8 @@ def chapitre1():
         ["Quartus II 13.0 SP1", "synthèse, placement, analyse temporelle, programmation ; dernière version compatible Cyclone II"],
         ["GHDL 6.0", "simulateur VHDL libre, utilisé pour tous les bancs de test [8]"],
         ["Git et GitHub", "une branche par étape du projet"],
-        ["Oscilloscope Hantek 6000", "mesure des signaux de la manette"]], [46, 114])
+        ["Oscilloscope Hantek 6000", "mesure des signaux de la manette"],
+        ["Analyseur logique 8 voies, logiciel Logic 2", "relevé de la liaison série de la manette"]], [46, 114])
     d.section("Projet de départ")
     d.P("Nous ne sommes pas partis d'une page blanche. Primiano Tucci a publié sous licence libre GPL un Tetris en VHDL, écrit pour la "
         "carte DE1 dans le cadre d'un cours à l'université de Bologne [1]. Nous en avons gardé la structure, les définitions des "
@@ -324,12 +327,15 @@ def chapitre4():
     d.P("À l'appui, il se décharge à travers R2 jusqu'au seuil bas :")
     d.eq("e_app", r"t_{app} = R_2 C \,\ln\dfrac{V_{CC}}{V_{T-}} = 1\ \mathrm{k\Omega} \times 100\ \mathrm{nF} \times \ln\dfrac{3{,}3}{1{,}0} \approx 0{,}12\ \mathrm{ms}")
     d.P(f"L'appui est donc pris en compte presque aussitôt, et le relâchement attend plus longtemps que des rebonds typiques, de 1 à 10 ms "
-        f"(figure {R('f_rc')}). Ces durées sont théoriques : elles dépendent des seuils réels et de la tolérance des condensateurs.")
+        f"(figure {R('f_rc')}). Ces durées dépendent des seuils réels et de la tolérance des composants ; la section {R('s_mesures')} les compare "
+        "aux mesures.")
     d.figure("f_rc", "filtre_rc.png", "Tension calculée au nœud RC, au relâchement et à l'appui")
     d.section("Lecture série par le 74HC165")
     d.P(f"Relier huit boutons au FPGA demanderait huit fils. Le registre à décalage 74HC165 [5] les ramène à trois : il copie ses huit entrées quand "
         f"`LOAD` est à 0, puis les sort une par une à chaque front montant de `CLK` (figure {R('f_man')}). La liaison compte cinq fils avec "
-        "l'alimentation. Celle-ci vient de la broche 3,3 V du connecteur ; la broche 5 V du même connecteur ne doit jamais être utilisée.")
+        "l'alimentation. Celle-ci vient de la broche 3,3 V du connecteur ; la broche 5 V du même connecteur ne doit jamais être utilisée. Chacun "
+        "des trois circuits intégrés a son condensateur céramique de 100 nF entre 3,3 V et la masse. Il fournit les brefs appels de courant "
+        "des commutations et évite qu'un circuit perturbe ses voisins.")
     d.figure("f_man", "manette.png", "Schéma complet de la manette")
     d.P(f"Le module `Shift_Reader` produit la séquence de la figure {R('f_chrono')}. Il avance par pas de 1 µs. `CLK` a donc une fréquence de "
         "500 kHz pendant la lecture, et une lecture complète a lieu toutes les millisecondes. Les huit boutons sont mis à jour ensemble, à la "
@@ -345,6 +351,11 @@ def chapitre4():
     d.eq("e_lat", r"t_{max} \approx 0{,}12 + 1 + 10 + 16{,}8 \approx 28\ \mathrm{ms}")
     d.P("Avec les boutons de la carte, qui ne sont pris en compte que toutes les 100 ms, le pire cas dépasse 116 ms. La manette est donc "
         "environ quatre fois plus réactive.")
+    d.section("Montage", need=110)
+    d.P(f"La manette est montée sur des plaques d'essai fixées au-dessus de la carte (figures {R('f_boutons')} et {R('f_arriere')}). Les boutons sont dans "
+        "l'ordre des entrées du 74HC165, de `D7` à `D0` : Gauche est lu le premier et la réserve la dernière.")
+    d.figure("f_boutons", "photo_boutons.png", "Les huit boutons et leurs filtres ; `SW15` en haut choisit la manette", 128)
+    d.figure("f_arriere", "photo_arriere.png", "Les circuits intégrés, leurs condensateurs et la liaison avec la carte", 128)
     d.section("Mise au point à l'oscilloscope")
     d.P(f"Au premier essai, la manette ne répondait pas. Les mesures de la figure {R('f_scope')} ont permis de localiser la panne en procédant par "
         "élimination.")
@@ -354,10 +365,40 @@ def chapitre4():
         ["(c) `DATA` reste à 1 pendant tout l'appui sur Gauche, au lieu de 2 µs par ms", "le 74HC165 charge les boutons mais ne décale pas"],
         ["la broche 15 (`CE`) du 74HC165 n'était pas à la masse", "le circuit ignorait l'horloge : c'est la cause"],
         ["(d) après correction, `DATA` ne vaut 1 qu'entre 6 et 8 µs quand on appuie sur Drop", "le quatrième bit seul est à 1 : lecture correcte"]], [92, 68])
-    d.P("La capture (d) correspond exactement au chronogramme prévu. La manette commande depuis le jeu sur la carte.",
-        "Ces captures montrent aussi deux défauts mineurs. Le niveau haut de `DATA` n'atteignait que 2,3 V au lieu de 3,3 V, ce qui invite à "
-        "contrôler l'alimentation du 74HC165 (broche 16). `DATA` remonte aussi après la lecture, signe que la broche 10 (`DS`) n'était pas à la "
-        "masse ; le jeu ignore cette partie du signal.")
+    d.P("La capture (d) correspond exactement au chronogramme prévu. Le niveau haut de `DATA` n'y atteignait que 2,3 V au lieu de 3,3 V. Il "
+        "reste suffisant pour l'entrée du FPGA, mais invite à contrôler l'alimentation du 74HC165 (broche 16).")
+    d.section("Mesures de la manette réelle", need=70)
+    d.nums["s_mesures"] = f"{d.cid()}.{d.sec}"
+    d.h3("Liaison série, à l'analyseur logique")
+    d.P(f"Une fois la manette réparée, un analyseur logique a enregistré les trois signaux, manette branchée sur la carte, à 24 millions d'échantillons par "
+        f"seconde (figures {R('f_ana')} et {R('f_ensemble')}). Le tableau {R('t_mes')} compare les durées au calcul.")
+    d.figure("f_ana", "analyseur_brut.png", "Capture de l'analyseur logique, aucun bouton appuyé : `CLK` à 500 kHz", 158)
+    d.table("t_mes", "Liaison série : valeurs prévues et mesurées", ["Grandeur", "Prévue", "Mesurée"], [
+        ["Période de `CLK`", "2 µs, soit 500 kHz", "2 µs, rapport cyclique 50 %"],
+        ["Impulsions de `CLK` par lecture", "8", "8"],
+        ["Durée de `LOAD` à 0", "1 µs", "1 µs"],
+        ["Période des lectures", "1 ms", "1,00004 ms"],
+        ["Retard de `DATA` après un front", "très inférieur à 1 µs", "moins de 0,1 µs"]], [60, 48, 52])
+    d.P("L'écart de 42 ns sur la période des lectures est un pas d'échantillonnage de l'analyseur : il ne mesure pas une erreur du circuit. "
+        "`DATA` change moins de 0,1 µs après chaque front, alors que le FPGA le lit près de 2 µs plus tard. La marge est donc très large.",
+        f"Chaque bouton a ensuite été appuyé seul. La figure {R('f_huit')} superpose les huit relevés. `DATA` vaut 1 pendant le créneau de 2 µs du bouton "
+        "appuyé et 0 dans les sept autres : aucun bouton n'en déclenche un autre, et l'ordre est celui attendu par `Shift_Reader`.")
+    d.images("f_ensemble", [os.path.join(PHOTO, n) for n in ("manette_ensemble.jpg", "analyseur_logique.jpg")],
+             "La manette montée sur la carte, puis reliée à l'analyseur logique pendant les mesures", 118, 6)
+    d.figure("f_huit", "releve_data.png", "`DATA` pour chacun des huit boutons, tracé d'après les fronts mesurés")
+    d.P("Après le huitième front, `DATA` remonte à 1. Le registre présente alors son entrée série `DS` (broche 10), qui n'est donc pas à 0 sur "
+        "notre montage, alors que le schéma la prévoit à la masse. C'est sans effet : le FPGA a déjà lu ses huit bits. Une entrée CMOS ne doit "
+        "toutefois pas rester en l'air, et cette broche est à relier.")
+    d.h3("Filtre anti-rebond, à l'oscilloscope")
+    d.P(f"La figure {R('f_scope_rc')} montre neuf appuis sur le bouton de réserve. Chaque appui vide le condensateur presque aussitôt ; chaque "
+        "relâchement le recharge lentement. La sortie du 74HC14 est inversée, et ne montre qu'une transition par appui et une par relâchement.")
+    d.figure("f_scope_rc", "scope_rc_brut.png", "Nœud RC et sortie du 74HC14 pendant neuf appuis (2 V/div, 500 ms/div)")
+    d.P(f"Les neuf charges sont superposées à la figure {R('f_rc_mes')}. Elles donnent une constante de temps moyenne de 9,8 ms, pour 10 ms calculés. La "
+        "sortie bascule 8 à 14 ms après le relâchement, 11,6 ms en moyenne, pour 9,3 ms calculés. À cette échelle, un point de la capture vaut "
+        "environ 3 ms ; l'écart s'explique aussi par un seuil réel un peu supérieur à 2,0 V.")
+    d.figure("f_rc_mes", "rc_mesure.png", "Charge du nœud RC au relâchement : mesure et calcul")
+    d.P("Cette base de temps est trop lente pour montrer les rebonds eux-mêmes : l'oscilloscope ne prend qu'un échantillon toutes les 2 ms, et une "
+        "impulsion plus brève lui échapperait. La mesure confirme la charge du filtre et une transition visible par geste, pas la forme des rebonds.")
 
 
 def chapitre5():
@@ -420,7 +461,15 @@ def chapitre5():
     d.section("Essais sur la carte")
     d.P("La première version jouable a été essayée sur la carte avec les boutons `KEY`. Un léger décalage de l'image, visible sur la "
         "mire, a été corrigé par le réglage de position du moniteur. Ces essais ont surtout révélé deux défauts de jeu que les tests ne "
-        f"cherchaient pas (tableau {R('t_bugs')}). La version avec manette a ensuite été essayée à son tour : la manette commande bien le jeu.")
+        f"cherchaient pas (tableau {R('t_bugs')}). La version finale a ensuite été essayée avec la manette : ses sept boutons "
+        "actifs font l'action prévue, et la fin de partie s'affiche correctement.")
+    d.P(f"La figure {R('f_carte')} réunit plusieurs fonctions. À gauche, une ligne a été effacée, le score vaut 100, une pièce est gardée et le jeu "
+        "est en pause. À droite, la pile occupe les vingt lignes : la bordure est blanche et la pièce bloquée n'est pas dessinée par-dessus. "
+        f"La mire de la figure {R('f_mire')} montre que l'image de 640 × 480 pixels est complète, avec son cadre d'un pixel sur les quatre bords.")
+    d.images("f_carte", [os.path.join(PHOTO, n) for n in ("ecran_partie.jpg", "ecran_game_over.jpg")],
+             "Photos du moniteur, jeu sur la carte : partie en pause après une ligne effacée, puis fin de partie", 128, 8)
+    d.add(KeepTogether([Spacer(1, 4), d.img(os.path.join(PHOTO, "ecran_mire.jpg"), 105 * mm), d.caption("Figure", "f_mire", "Photo du moniteur : mire de test, `SW16` en haut")]))
+    d.P(f"Le tableau {R('t_bugs')} résume les anomalies trouvées par chaque méthode.")
     d.table("t_bugs", "Principales anomalies trouvées et corrigées", ["Trouvée par", "Anomalie", "Correction"], [
         ["simulation du contrôleur", "avec « bas » maintenu, gauche, droite et rotation ne répondaient plus : les deux minuteries tombaient sur le même cycle", "mouvements décalés de deux cycles"],
         ["simulation du circuit complet", "synchronisations en avance de 60 ns sur la couleur", "retard équivalent à celui du DAC"],
@@ -435,7 +484,8 @@ def chapitre5():
     d.B(["la vitesse de chute est constante ; elle est déjà portée par un signal, mais les niveaux ne sont pas réalisés ;",
          "le plafond du score, 999 900 points, n'est pas couvert par les tests : il demanderait 1 250 effacements de quatre lignes ;",
          "la période exacte de la base de temps de 10 ms n'est mesurée par aucun banc de test ;",
-         "les durées du filtre RC sont calculées, sans mesure des rebonds réels présentée dans ce rapport ;",
+         "le filtre RC est mesuré, mais à une échelle trop lente pour voir les rebonds eux-mêmes ;",
+         "la broche 10 (`DS`) du 74HC165 reste à relier à la masse, sans effet sur le jeu ;",
          "si `SW15` est en haut sans manette branchée, l'entrée `DATA` est flottante et le jeu peut bouger tout seul."])
 
 

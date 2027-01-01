@@ -50,8 +50,8 @@ Expected image, 640 x 480:
 | # | Check | Result |
 |---|---|---|
 | 2.1 | The monitor shows a picture (not "no signal" or "out of range"). Its info menu reports 640 x 480 at 60 Hz | |
-| 2.2 | The white frame is visible on all four edges (if a side is missing, run the monitor's auto-adjust once, then check again) | |
-| 2.3 | The ten bars are in the order above, with clean colours | |
+| 2.2 | The white frame is visible on all four edges (if a side is missing, run the monitor's auto-adjust once, then check again) | OK, 1 January 2027 (photo) |
+| 2.3 | The ten bars are in the order above, with clean colours | Order OK, 1 January 2027 (photo) |
 | 2.4 | The grey bar is a mid grey (not dark, not white) and the black bar is as black as the borders | |
 | 2.5 | No sparkles, noise or flicker, especially at the edges between bars and in the checkerboard | |
 | 2.6 | The picture is stable: no rolling or horizontal tearing | |
@@ -90,7 +90,7 @@ The keys are read every 100 ms: one short press = one step, a held key repeats e
 |---|---|---|
 | 5.1 | A full row disappears and everything above it moves down one row | |
 | 5.2 | Two or more rows completed by the same piece all disappear (a vertical stick in a well is the easiest way) | |
-| 5.3 | Stacking pieces up to the top: when a new piece cannot fall, the game stops and the outline turns **white**; the board stays visible | |
+| 5.3 | Stacking pieces up to the top: when a new piece cannot fall, the game stops and the outline turns **white**; the board stays visible | OK, 1 January 2027 (photo) |
 | 5.4 | During game over nothing moves. Releasing the keys does not restart. A new press of any KEY clears the board and a new piece starts falling | |
 
 ## 6. Reset
@@ -117,17 +117,20 @@ Wire it with the **board powered off**. Pin numbers are those of the 40-pin head
 - Jumper **JP1** must short pins **5-6** (3.3 V, Table 5.7): it sets the voltage of the
   header's signals.
 - Before connecting, check with a meter that pin 29 gives 3.3 V.
+- On the 74HC165: pins 8, 10 (DS) and 15 (CE) to GND, pin 16 to 3.3 V. With pin 15 open
+  the register ignores CLK and only Left is seen. Put a 100 nF capacitor between 3.3 V
+  and GND next to each of the three ICs.
 
 Start in KEY mode (SW15 down), then flip **SW15 up**.
 
 | # | Check | Result |
 |---|---|---|
 | 7.1 | With no button pressed, the piece only falls: no move, no rotation | |
-| 7.2 | Left and Right: a short press moves one column; held, the piece starts to slide after about 0.2 s | |
-| 7.3 | Rotate turns the piece once per press; Down makes it fall faster | |
-| 7.4 | Drop: the piece is at the bottom at once and the next one appears | |
-| 7.5 | Hold: the piece goes to the HOLD box and another one appears; a second press does nothing until a piece has locked | |
-| 7.6 | Start: PAUSE appears and the piece stops; Start again resumes | |
+| 7.2 | Left and Right: a short press moves one column; held, the piece starts to slide after about 0.2 s | Action OK, 1 January 2027 |
+| 7.3 | Rotate turns the piece once per press; Down makes it fall faster | Action OK, 1 January 2027 |
+| 7.4 | Drop: the piece is at the bottom at once and the next one appears | Action OK, 1 January 2027 |
+| 7.5 | Hold: the piece goes to the HOLD box and another one appears; a second press does nothing until a piece has locked | Hold OK, 1 January 2027 (photo); second press not reported |
+| 7.6 | Start: PAUSE appears and the piece stops; Start again resumes | Action OK, 1 January 2027 (photo) |
 | 7.7 | After a game over, any button (not Spare) starts a new game with an empty HOLD box | |
 
 ## 8. If something is wrong

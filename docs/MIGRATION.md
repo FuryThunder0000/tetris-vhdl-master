@@ -608,7 +608,7 @@ Quartus 13.0 SP1: no error; 6,304 LEs (9 %), 1,597 registers, 61 pins; Fmax 60.3
 worst setup slack 3.420 ns (5.088 before), hold 0.391 ns; only the known "power up to
 High" critical warnings (37).
 
-**Not tested on hardware**: the gamepad itself. If SW15 is up with no gamepad connected,
+The gamepad itself was tested later, on the board: see Step 13c. If SW15 is up with no gamepad connected,
 `GAMEPAD_DATA` floats and the game may move by itself; put SW15 down.
 
 Documents: the six PDFs in `docs/` and `docs/img/block_diagram.png` now describe this
@@ -632,9 +632,38 @@ the screen still drew that piece over the existing blocks at game over. Branch
   Datapath fails the new `tb_Tetris_Datapath_board`.
 - All 15 regression runs pass. `docs/img/screens/5_game_over.png` replaced.
 - Quartus 13.0 SP1: no error; 6,282 LEs (9 %), 1,597 registers; Fmax 68.19 MHz, worst
-  setup slack 5.336 ns, hold 0.391 ns. **Not tested on the board yet.**
+  setup slack 5.336 ns, hold 0.391 ns. Confirmed on the board later: see Step 13c.
 - The PDFs in `docs/`, the class report and the slides use these figures and the new game
   over picture. The video part is now under Anir's name in all of them.
+
+## Step 13c: gamepad and game over checked on the board
+
+Measured by the team on 1 January 2027, on the real gamepad. No change to the VHDL.
+
+- **Buttons:** the seven used buttons do their action in the game. Game over shows the
+  full stack with a white outline and no extra piece over it (Step 13b fix).
+- **Order:** left, right, down, drop, rotate, hold, start, spare = D7 down to D0. D7
+  (left) comes out of the 74HC165 first, as `Shift_Reader` expects.
+- **Serial link** (logic analyser, 24 MS/s):
+
+  | Quantity | Design | Measured |
+  |---|---|---|
+  | CLK | 8 pulses, 2 us period | 8 pulses, 2 us, 50 % duty (500 kHz) |
+  | LOAD low | 1 us | 1 us |
+  | Scan period | 1 ms | 1.00004 ms (one 42 ns sample off) |
+  | DATA after an edge | well under 1 us | less than 0.1 us |
+
+  Each button pressed alone sets DATA only in its own 2 us slot, for all 8 buttons.
+- **RC filter** (oscilloscope, 9 presses of Spare): time constant 9.8 ms (10 ms
+  calculated); the 74HC14 switches 8 to 14 ms after the release, 11.6 ms on average
+  (9.3 ms calculated, with a typical threshold). One visible edge per press and per release.
+  The capture has one sample every 2 ms, so it does not show the bounces themselves.
+- **Decoupling:** a 100 nF ceramic capacitor next to each of the three ICs.
+- **To do on the gamepad:** DATA goes back to 1 after the 8th clock, so the serial input
+  DS (pin 10) is not at 0 V. The design ignores those bits; tie the pin to GND.
+- Photos in `docs/img/board/`; measured edges in
+  `docs/class_project_docs/src/assets/mesures.json`. The report, the slides and the PDFs
+  that mention the gamepad are updated.
 
 ## Open questions (waiting for answers)
 

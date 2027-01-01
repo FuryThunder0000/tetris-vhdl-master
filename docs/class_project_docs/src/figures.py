@@ -232,7 +232,7 @@ ax.plot([0.4, 7.2], [0.3, 0.3], color=INK, lw=1.3)
 ax.text(0.4, 3.47, "3,3 V", fontsize=8.6)
 ax.text(0.4, 0.06, "GND", fontsize=8.6)
 cap_v(ax, 0.95, 0.3, 3.35)
-ax.text(1.18, 1.6, "C2\n100 nF", fontsize=8, va="center")
+ax.text(1.12, 1.6, "C2\n100 nF\npar circuit", fontsize=7.4, va="center")
 res_v(ax, 2.2, 1.85, 3.35)
 ax.text(2.38, 2.6, "R1  100 kΩ", fontsize=8, va="center")
 ax.plot([2.2, 5.0], [1.85, 1.85], color=INK, lw=1.2)
@@ -290,7 +290,7 @@ ax.plot([0.35, 0.35], [0.5, 6.05], color=INK, lw=1.3)
 for x, n in ((0.35, "3V3"), (1.25, "GND")):
     ax.add_patch(Circle((x, 0.5), 0.05, facecolor="white", edgecolor=INK, lw=1.2, zorder=4))
     ax.text(x, 0.12, n, fontsize=8.6, ha="center", fontweight="bold")
-ax.text(3.3, 1.02, "broches 8, 10 et 15 à la masse, 16 à 3,3 V", fontsize=6.4, color=RED, ha="center")
+ax.text(3.3, 1.02, "broches 8, 10, 15 à la masse ; 16 à 3,3 V ; 100 nF par circuit", fontsize=5.6, color=RED, ha="center")
 ax.text(3.75, 0.5, "J1, vers le connecteur GPIO_0", fontsize=7, color=MUTED, ha="center", va="center")
 ax.text(9.05, 0.95, "R3 220 Ω", fontsize=6.8, color=MUTED, va="center")
 ax.text(9.85, 5.3, "R1 100 kΩ\nR2 1 kΩ\nC 100 nF", fontsize=6.8, color=MUTED, va="center")
@@ -335,7 +335,7 @@ f.tight_layout(w_pad=2.5)
 save(f, "filtre_rc.png")
 
 # ================================================================ 8. chronogramme de lecture
-for sortie, appui in (("chrono_165.png", 3), ("chrono_gauche.png", 0)):      # rang du bouton appuyé
+for sortie, appui in (("chrono_165.png", 3),):      # rang du bouton appuyé
     f, ax = plt.subplots(figsize=(10.5 * K, 4.4 * K))
     ax.axis("off")
     ax.set_xlim(-3.6, 19.8)
@@ -739,4 +739,139 @@ save(f, "ligne.png")
 for n in ("2_playing", "5_game_over", "6_pause"):      # terrain et panneau seulement, pour les diapositives
     Image.open(os.path.join(ROOT, "docs", "img", "screens", n + ".png")).convert("RGB").crop((0, 0, 660, 832)).save(
         os.path.join(OUT, n + "_c.png"))
+
+# ================================================================ 14. mesures sur la manette réelle
+# mesures.json : fronts relevés sur les captures de l'analyseur logique et de l'oscilloscope (champ "source").
+with open(os.path.join(ASSETS, "mesures.json"), encoding="utf-8") as fh:
+    MES = json.load(fh)
+PHOTOS = os.path.join(ROOT, "docs", "img", "board")
+BOUTONS = ["Gauche", "Droite", "Bas", "Drop", "Rotation", "Hold", "Start", "Réserve"]
+
+
+def trace(ax, fronts, avant, y, h, col, lw, t0=-1, t1=18):
+    """Signal binaire tracé d'après ses fronts [instant en µs, niveau]."""
+    xs, ys, v = [t0], [y + avant * h], avant
+    for t, n in fronts:
+        xs += [t, t]
+        ys += [y + v * h, y + n * h]
+        v = n
+    ax.plot(xs + [t1], ys + [y + v * h], color=col, lw=lw, solid_joinstyle="miter", zorder=3)
+
+
+def axe_us(ax, y, fs):
+    ax.plot([0, 18], [y, y], color=MUTED, lw=0.8)
+    for t in range(0, 19, 2):
+        ax.plot([t, t], [y, y - 0.08], color=MUTED, lw=0.8)
+        ax.text(t, y - 0.3, str(t), fontsize=fs, ha="center", va="center", color=MUTED)
+    ax.text(18.8, y - 0.3, "µs", fontsize=fs, color=MUTED, va="center")
+
+
+# ---- a) diapositive : Gauche appuyé, mesuré
+f, ax = plt.subplots(figsize=(10.5 * K, 4.4 * K))
+ax.axis("off")
+ax.set_xlim(-3.6, 19.8)
+ax.set_ylim(-0.75, 4.6)
+for k in range(8):
+    ax.add_patch(Rectangle((2 * k, -0.1), 2, 4.05, facecolor="#F6F6FC" if k % 2 == 0 else "white", edgecolor="none"))
+    ax.text(2 * k + 1, 4.28, f"D{7 - k}", fontsize=8, ha="center", fontweight="bold", color=ACC)
+    ax.text(2 * k + 1, 4.02, BOUTONS[k], fontsize=6.3, ha="center", color=MUTED)
+m = MES["lectures"]["Gauche"]
+trace(ax, m["load"], 1, 3.0, 0.7, INK, 1.5)
+trace(ax, m["clk"], 0, 1.75, 0.7, INK, 1.5)
+trace(ax, m["data"], 1, 0.45, 0.7, RED, 1.8)
+ax.add_patch(Rectangle((16.25, 0.4), 1.9, 0.85, facecolor="white", alpha=0.72, edgecolor="none", zorder=4))
+ax.text(17.2, 0.72, "non lu", fontsize=6.6, color=MUTED, ha="center", va="center", zorder=5)
+for k in range(8):
+    ax.plot([2 * k + 1.96] * 2, [0.28, 1.35], color=ACC, lw=0.9, ls=":")
+    ax.text(2 * k + 1.96, 0.1, "↑", fontsize=8, ha="center", va="center", color=ACC)
+for y, n in ((3.35, "LOAD_N"), (2.1, "CLK"), (0.8, "DATA")):
+    ax.text(-1.2, y, n, fontsize=7.4, ha="right", va="center", family="DejaVu Sans Mono", color=INK)
+axe_us(ax, -0.18, 7.4)
+ax.text(-1.25, 0.1, "lecture", fontsize=6.8, ha="right", va="center", color=ACC)
+save(f, "chrono_gauche.png")
+
+# ---- b) les huit boutons, un par un
+f, ax = plt.subplots(figsize=(10.5 * K, 7.0 * K))
+ax.axis("off")
+ax.set_xlim(-4.3, 19.6)
+ax.set_ylim(-0.6, 11.3)
+for k in range(8):
+    ax.add_patch(Rectangle((2 * k, 0), 2, 10.75, facecolor="#F6F6FC" if k % 2 == 0 else "white", edgecolor="none", zorder=0))
+    ax.text(2 * k + 1, 11.0, f"D{7 - k}", fontsize=7.6, ha="center", va="center", fontweight="bold", color=ACC)
+m = MES["lectures"]["Gauche"]
+trace(ax, m["load"], 1, 9.85, 0.68, INK, 1.2)
+trace(ax, m["clk"], 0, 8.75, 0.68, INK, 1.2)
+for y, n in ((10.19, "LOAD_N"), (9.09, "CLK")):
+    ax.text(-1.2, y, n, fontsize=7, ha="right", va="center", family="DejaVu Sans Mono", color=INK)
+for k, b in enumerate(BOUTONS):
+    y = 7.45 - k
+    ax.add_patch(Rectangle((2 * k, y), 2, 0.68, facecolor="#F3CFC9", edgecolor="none", zorder=1))
+    trace(ax, MES["lectures"][b]["data"], 1, y, 0.68, RED, 1.4)
+    ax.text(-1.2, y + 0.34, b, fontsize=7.2, ha="right", va="center", color=INK)
+ax.add_patch(Rectangle((16.3, 0.3), 1.8, 8.0, facecolor="white", alpha=0.72, edgecolor="none", zorder=4))
+ax.text(18.9, 4.3, "après 16 µs : non lu", fontsize=6.8, color=MUTED, ha="center", va="center", rotation=90, zorder=5)
+ax.text(-4.25, 4.3, "DATA, bouton appuyé", fontsize=6.8, color=MUTED, ha="center", va="center", rotation=90)
+axe_us(ax, 0.12, 6.8)
+save(f, "releve_data.png")
+
+# ---- c) filtre RC : mesure et calcul
+rc = MES["rc"]
+f, ax = plt.subplots(figsize=(10.4 * K, 4.4 * K))
+t = np.linspace(0, 40, 300)
+ax.plot(t, rc["v_repos"] * (1 - np.exp(-t / 10.0)), color=BAR, lw=2, label="calcul : R1 × C = 10 ms", zorder=2)
+pts = [p for r in rc["relachements"] for p in r if -4 <= p[0] <= 40]
+ax.plot([p[0] for p in pts], [p[1] for p in pts], "o", color="#F47230", ms=3.6, mec="white", mew=0.5, label="mesure : 9 relâchements", zorder=3)
+d = rc["delai_ms"]
+ax.axvspan(min(d), max(d), color="#00A3B8", alpha=0.16, lw=0, label="sortie du 74HC14 : bascule", zorder=1)
+ax.set_ylim(-0.1, 3.6)
+ax.set_xlim(-4, 40)
+ax.set_xlabel("temps depuis le relâchement (ms)", fontsize=7)
+ax.set_ylabel("nœud RC (V)", fontsize=7)
+ax.grid(color=GRID, lw=0.6)
+ax.tick_params(labelsize=6.8, colors=MUTED, length=0)
+for s_ in ("top", "right"):
+    ax.spines[s_].set_visible(False)
+for s_ in ("left", "bottom"):
+    ax.spines[s_].set_color(GRID)
+ax.yaxis.set_major_formatter(lambda v, _: f"{v:.1f}".replace(".", ","))
+ax.legend(fontsize=7, loc="lower right", frameon=False)
+save(f, "rc_mesure.png")
+
+# ---- d) captures brutes
+f, ax = plt.subplots(figsize=(10.5 * K, 2.6 * K))
+ax.imshow(Image.open(os.path.join(ASSETS, "analyseur_clk.png")).convert("RGB").filter(ImageFilter.MaxFilter(3)), aspect="auto")
+for y, n in ((72, "CLK"), (195, "LOAD"), (319, "DATA")):
+    ax.add_patch(Rectangle((14, y - 26), 112, 52, facecolor="#1B1B1B", edgecolor="none"))
+    ax.text(70, y, n, color="white", fontsize=6.8, ha="center", va="center", fontweight="bold")
+ax.axis("off")
+save(f, "analyseur_brut.png")
+f, ax = plt.subplots(figsize=(10.5 * K, 4.6 * K))
+ax.imshow(Image.open(os.path.join(ASSETS, "scope_rc.png")).convert("RGB").filter(ImageFilter.MaxFilter(3)), aspect="auto")
+for y, n, c in ((120, "nœud RC", "#FFFF40"), (455, "sortie du 74HC14", "#40FFFF")):
+    ax.text(20, y, n, color=c, fontsize=7, va="center", fontweight="bold", bbox=dict(facecolor="black", edgecolor="none", pad=1.5))
+ax.axis("off")
+save(f, "scope_rc_brut.png")
+
+# ---- e) photos annotées
+def photo(nom, sortie, w, notes):
+    im = Image.open(os.path.join(PHOTOS, nom)).convert("RGB")
+    f, ax = plt.subplots(figsize=(w * K, w * K * im.height / im.width))
+    f.subplots_adjust(0, 0, 1, 1)
+    ax.imshow(im)
+    ax.axis("off")
+    for txt, (x, y), cible in notes:
+        if cible:
+            ax.annotate("", cible, (x, y), arrowprops=dict(arrowstyle="-|>", color="#F47230", lw=1.6, shrinkA=6, shrinkB=0))
+        ax.text(x, y, txt, fontsize=7.8, fontweight="bold", color=INK, ha="center", va="center", bbox=dict(boxstyle="round,pad=0.25", facecolor="white", edgecolor="#F47230", lw=1))
+    f.savefig(os.path.join(OUT, sortie), dpi=300, facecolor="white")
+    plt.close(f)
+
+
+photo("manette_boutons.jpg", "photo_boutons.png", 10.5,
+      [(b, (x, 322), None) for b, x in zip(BOUTONS, (147, 241, 337, 427, 523, 614, 706, 800))] + [("SW15 en haut", (330, 430), (178, 512))])
+photo("manette_arriere.jpg", "photo_arriere.png", 10.5,
+      [("3 × 100 nF", (700, 430), (745, 325)), ("3 × 220 Ω", (560, 345), (478, 270)), ("vers GPIO_0", (150, 60), (60, 110)), ("VGA", (480, 515), (420, 500)),
+       ("2 × 74HC14, 1 × 74HC165", (760, 190), None)])
+for nom in ("ecran_partie", "ecran_game_over", "ecran_mire", "analyseur_logique", "manette_ensemble"):
+    Image.open(os.path.join(PHOTOS, nom + ".jpg")).convert("RGB").save(os.path.join(OUT, nom + ".png"))
 print("figures ok")

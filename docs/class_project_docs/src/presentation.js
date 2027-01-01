@@ -210,8 +210,9 @@ section("2. Voyage 1 : j’appuie sur Gauche");
 }
 {
   const s = slide("manette", "Comment lire huit boutons sur un seul fil ?",
-    "Intervenant : Kabirou (environ 1 min 30).\n\nImage à donner : huit personnes en file passent une par une par la même porte.\n\nD'abord, un bouton mécanique rebondit : pendant quelques millisecondes, il s'ouvre et se ferme plusieurs fois. Le filtre RC et le 74HC14 en font un signal propre.\n\nEnsuite, le 74HC165. LOAD photographie les huit boutons d'un coup. À chaque front de CLK, le bouton suivant se présente sur DATA. Le FPGA lit donc huit bits à la suite.\n\nExemple du chronogramme : seul Gauche est appuyé, il est le premier de la file, donc DATA vaut 1 au début.\n\nQuestion probable : pourquoi ne pas brancher huit fils ? C'est possible, mais trois signaux suffisent, quel que soit le nombre de boutons ajoutés.\n\nLe bloc Auto_Repeat envoie ensuite REPEAT_LEFT : tout de suite, après 200 ms, puis toutes les 50 ms si le bouton reste tenu.\n\nLe schéma complet et la panne de la broche 15 sont en annexe.");
-  image(s, "chrono_gauche.png", "Chronogramme de lecture des huit boutons, avec Gauche appuyé", 0.4, 1.4, 8.4, 3.8);
+    "Intervenant : Kabirou (environ 1 min 30).\n\nImage à donner : huit personnes en file passent une par une par la même porte.\n\nD'abord, un bouton mécanique rebondit : pendant quelques millisecondes, il s'ouvre et se ferme plusieurs fois. Le filtre RC et le 74HC14 en font un signal propre.\n\nEnsuite, le 74HC165. LOAD photographie les huit boutons d'un coup. À chaque front de CLK, le bouton suivant se présente sur DATA. Le FPGA lit donc huit bits à la suite.\n\nLe chronogramme est une vraie mesure, prise à l'analyseur logique sur notre manette. Seul Gauche est appuyé, il est le premier de la file, donc DATA vaut 1 au début, puis 0.\n\nQuestion possible : pourquoi DATA remonte-t-il à la fin ? Les huit boutons sont déjà lus. Le FPGA ne regarde plus cette partie.\n\nQuestion probable : pourquoi ne pas brancher huit fils ? C'est possible, mais trois signaux suffisent, quel que soit le nombre de boutons ajoutés.\n\nLe bloc Auto_Repeat envoie ensuite REPEAT_LEFT : tout de suite, après 200 ms, puis toutes les 50 ms si le bouton reste tenu.\n\nLe schéma complet et la panne de la broche 15 sont en annexe.");
+  image(s, "chrono_gauche.png", "Signaux mesurés à l’analyseur logique, avec Gauche appuyé", 0.4, 1.4, 8.4, 3.5);
+  text(s, "Mesuré sur notre manette, bouton Gauche appuyé", { x: 4.3, y: 4.95, w: 4.5, h: 0.3, fontSize: 14, align: "right", valign: "middle" });
   [["1. Nettoyer", "le filtre efface les rebonds du contact"], ["2. Photographier", "LOAD copie les huit boutons d’un coup"], ["3. Faire défiler", "chaque front de CLK présente le bouton suivant"]].forEach(([a, b], i) => {
     card(s, 9.1, 1.5 + i * 1.25, 3.65, 1.12);
     text(s, [{ text: a, options: { bold: true, fontSize: 18, color: C.text2, breakLine: true } }, { text: b, options: { fontSize: 15 } }], { x: 9.28, y: 1.5 + i * 1.25, w: 3.35, h: 1.12, valign: "middle" });
@@ -307,9 +308,11 @@ section("3. Voyage 2 : je n’appuie sur rien");
 }
 {
   const s = slide("ctrl", "Quand la partie s’arrête-t-elle ?",
-    "Intervenant : Sarah (environ 1 min).\n\nNous connaissons maintenant toutes les actions. Une machine à états les met dans l'ordre : c'est la mémoire de la règle du jeu. Elle dit où nous en sommes.\n\nMontrer d'abord les deux états du milieu et du haut : la partie en cours, et le test d'une pièce neuve.\n\nLa partie s'arrête dans deux cas. La pièce neuve ne peut pas descendre, CAN_MOVE_DOWN vaut 0. Ou elle apparaît sur des blocs déjà posés, PIECE_OVERLAPS vaut 1. Dans ce second cas, elle n'est pas dessinée, pour que la pile reste visible.\n\nLa bordure devient blanche. Un nouvel appui envoie CLEAR, qui vide les 200 cases en un cycle, puis NEW_PIECE.\n\nLa chute directe et la pause sont deux autres états, accessibles depuis la manette.");
+    "Intervenant : Sarah (environ 1 min).\n\nNous connaissons maintenant toutes les actions. Une machine à états les met dans l'ordre : c'est la mémoire de la règle du jeu. Elle dit où nous en sommes.\n\nMontrer d'abord les deux états du milieu et du haut : la partie en cours, et le test d'une pièce neuve.\n\nLa partie s'arrête dans deux cas. La pièce neuve ne peut pas descendre, CAN_MOVE_DOWN vaut 0. Ou elle apparaît sur des blocs déjà posés, PIECE_OVERLAPS vaut 1. Dans ce second cas, elle n'est pas dessinée, pour que la pile reste visible.\n\nLa photo est celle de notre moniteur : la pile occupe les vingt lignes, la bordure est blanche et la pièce bloquée n'est pas dessinée.\n\nLa bordure devient blanche. Un nouvel appui envoie CLEAR, qui vide les 200 cases en un cycle, puis NEW_PIECE.\n\nLa chute directe et la pause sont deux autres états, accessibles depuis la manette.");
   image(s, "r_fsm_jeu.png", "Machine à états du jeu", 0.4, 1.4, 9.2, 5.4);
-  points(s, ["Fin si la pièce neuve ne peut pas descendre : CAN_MOVE_DOWN = 0", "Fin si elle apparaît sur des blocs : PIECE_OVERLAPS = 1", "La bordure devient blanche", "Un appui envoie CLEAR : 200 cases vidées en un cycle"], { x: 9.85, y: 1.9, w: 2.9, h: 4.6, fontSize: 17 });
+image(s, "ecran_game_over.png", "Photo du moniteur : fin de partie sur la carte", 9.9, 1.4, 2.8, 2.9);
+  text(s, "Photo de l’écran", { x: 9.9, y: 4.32, w: 2.8, h: 0.3, fontSize: 13, align: "center", valign: "middle" });
+  points(s, ["Fin si la pièce neuve est bloquée : CAN_MOVE_DOWN\u00a0=\u00a00", "ou sur des blocs : PIECE_OVERLAPS\u00a0=\u00a01", "Un appui vide les 200 cases"], { x: 9.85, y: 4.72, w: 2.95, h: 2.1, fontSize: 16 });
   fil(s, 2, [["Vers la vue : "], ["GAME_OVER", C.accent5], [" ; vers le datapath : "], ["CLEAR", C.accent5]]);
 }
 // ================================================================ 4. Vérification
@@ -367,7 +370,8 @@ section("5. Démonstration et conclusion");
     text(s, n, { x: 0.6, y: y + 0.08, w: 0.66, h: 0.66, fontSize: 22, bold: true, color: C.text2, align: "center", valign: "middle" });
     text(s, [{ text: a, options: { bold: true, fontSize: 20, breakLine: true } }, { text: b, options: { fontSize: 16 } }], { x: 1.5, y, w: 4.2, h: 0.82, valign: "middle" });
   });
-  image(s, "6_pause_c.png", "Jeu en pause avec une pièce gardée", 7.2, 1.55, 5.0, 5.2);
+  image(s, "ecran_partie.png", "Photo du moniteur : partie en pause sur la carte", 7.2, 1.5, 5.0, 4.95);
+  text(s, "Le jeu sur la carte DE2-70, photo de l’écran", { x: 7.2, y: 6.5, w: 5.0, h: 0.35, fontSize: 14, align: "center", valign: "middle" });
 }
 {
   const s = pres.addSlide({ masterName: "Sombre", sectionTitle: part });
@@ -414,13 +418,30 @@ section("6. Annexes");
 }
 {
   const s = slide("annexe", "Huit boutons filtrés, lus par trois fils",
-    "Annexe : à montrer seulement si on demande « comment la manette est-elle câblée ? ».\n\nUn contact mécanique rebondit pendant quelques millisecondes. À l'appui, le condensateur se vide vite par R2, en 0,12 ms. Au relâchement, il se recharge lentement par R1, en 9,3 ms : les rebonds n'ont pas le temps de repasser le seuil. Le 74HC14 transforme cette pente lente en un front net.\n\nLe 74HC165 copie ses huit entrées quand LOAD est à 0, puis les sort une par une à chaque front de CLK. Cinq fils en tout avec l'alimentation, prise sur le 3,3 V de la carte.\n\nPréciser que les durées du filtre sont calculées avec les seuils typiques du composant.\n\nMontrer la broche 15 (CE), qui doit être à la masse.");
+    "Annexe : à montrer seulement si on demande « comment la manette est-elle câblée ? ».\n\nUn contact mécanique rebondit pendant quelques millisecondes. À l'appui, le condensateur se vide vite par R2, en 0,12 ms. Au relâchement, il se recharge lentement par R1, en 9,3 ms : les rebonds n'ont pas le temps de repasser le seuil. Le 74HC14 transforme cette pente lente en un front net.\n\nLe 74HC165 copie ses huit entrées quand LOAD est à 0, puis les sort une par une à chaque front de CLK. Cinq fils en tout avec l'alimentation, prise sur le 3,3 V de la carte.\n\nLes durées du filtre affichées ici sont calculées avec les seuils typiques du composant ; la mesure est sur une des diapositives suivantes.\n\nChaque circuit intégré a son condensateur de 100 nF entre 3,3 V et la masse, pour absorber les appels de courant.\n\nMontrer la broche 15 (CE), qui doit être à la masse.");
   image(s, "manette.png", "Schéma complet de la manette", 0.4, 1.35, 8.5, 5.4);
   card(s, 9.2, 1.45, 3.55, 1.6);
-  stat(s, "0,12 ms", "à l’appui : réponse immédiate", 9.42, 1.4, 3.2, C.accent2);
+  stat(s, "0,12 ms", "calculé à l’appui : réponse immédiate", 9.42, 1.4, 3.2, C.accent2);
   card(s, 9.2, 3.2, 3.55, 1.6);
-  stat(s, "9,3 ms", "au relâchement : rebonds filtrés", 9.42, 3.15, 3.2);
+  stat(s, "9,3 ms", "calculé au relâchement : rebonds filtrés", 9.42, 3.15, 3.2);
   points(s, ["74HC14 : une pente lente devient un front net", "74HC165 : huit boutons, un seul fil DATA"], { x: 9.2, y: 5.05, w: 3.55, h: 1.7, fontSize: 17 });
+}
+{
+  const s = slide("annexe", "La manette réelle : huit boutons et trois circuits",
+    "Annexe : à montrer seulement si on demande à voir le montage.\n\nÀ gauche, les huit boutons dans l'ordre de lecture, de D7 (Gauche) à D0 (Réserve). Au-dessus de chaque bouton, son condensateur orange et ses résistances. SW15 est en haut : le jeu lit la manette.\n\nÀ droite, l'arrière : les trois circuits intégrés sous les fils, un condensateur de 100 nF près de chacun, et les trois résistances de 220 ohms sur CLK, LOAD et DATA.\n\nCinq fils seulement vont vers la carte : 3,3 V, masse, DATA, CLK et LOAD.");
+  image(s, "photo_boutons.png", "Les huit boutons de la manette, avec leurs noms", 0.5, 1.45, 6.1, 3.5);
+  image(s, "photo_arriere.png", "Arrière du montage : circuits intégrés, condensateurs et liaison VGA", 6.75, 1.45, 6.1, 3.5);
+  points(s, ["De gauche à droite : l’ordre de lecture, de D7 à D0", "Un filtre RC par bouton", "SW15 en haut : le jeu lit la manette"], { x: 0.6, y: 5.1, w: 5.9, h: 1.6, fontSize: 18 });
+  points(s, ["Un condensateur de 100 nF par circuit intégré", "220 Ω sur CLK, LOAD et DATA", "Cinq fils vers la carte, alimentation comprise"], { x: 6.85, y: 5.1, w: 5.9, h: 1.6, fontSize: 18 });
+}
+{
+  const s = slide("annexe", "Le filtre se comporte comme prévu",
+    "Annexe : à montrer seulement si on demande « avez-vous mesuré le filtre ? ».\n\nÀ gauche, l'oscilloscope pendant neuf appuis sur le bouton de réserve. En jaune, le condensateur : il se vide d'un coup à l'appui et se recharge lentement au relâchement. En cyan, la sortie du 74HC14 : inversée, avec une seule transition visible par geste.\n\nÀ droite, les neuf charges superposées à la courbe calculée. Constante de temps mesurée : 9,8 ms, pour 10 calculés. Le 74HC14 bascule 8 à 14 ms après le relâchement, 11,6 en moyenne, pour 9,3 calculés. Un point de la capture vaut environ 3 ms, et le seuil réel est un peu au-dessus de 2 V.\n\nÊtre honnête si on demande : à cette échelle, l'oscilloscope prend un échantillon toutes les 2 ms. On ne voit donc pas les rebonds eux-mêmes.");
+  image(s, "scope_rc_brut.png", "Oscilloscope : condensateur et sortie du 74HC14 pendant neuf appuis", 0.5, 1.45, 6.1, 3.0);
+  image(s, "rc_mesure.png", "Charge du condensateur : mesure et calcul superposés", 6.75, 1.45, 6.1, 3.0);
+  stat(s, "9,8 ms", "constante de temps mesurée, 10 ms calculés", 0.6, 4.75, 3.9, C.accent2);
+  stat(s, "11,6 ms", "du relâchement à la bascule, 9,3 ms calculés", 4.75, 4.75, 3.9);
+  text(s, "Une transition visible par geste à la sortie du 74HC14.", { x: 8.9, y: 4.95, w: 3.85, h: 1.3, fontSize: 18, bold: true, valign: "middle" });
 }
 {
   const s = slide("annexe", "La panne : une seule broche non reliée",
@@ -433,6 +454,14 @@ section("6. Annexes");
     text(s, k, { x: 9.38, y, w: 0.85, h: 1.12, fontSize: 16, bold: true, color: i === 2 ? C.accent2 : C.accent1, valign: "middle" });
     text(s, t, { x: 10.25, y, w: 2.4, h: 1.12, fontSize: 15, valign: "middle" });
   });
+}
+{
+  const s = slide("annexe", "Chaque bouton arrive à sa place",
+    "Annexe : à montrer après la panne, ou si on demande « comment savez-vous que la lecture est juste ? ».\n\nUne fois la broche 15 reliée, nous avons mesuré la liaison avec un analyseur logique. Chaque ligne rouge est une mesure, avec un seul bouton appuyé.\n\nOn lit une diagonale : chaque bouton met DATA à 1 dans son créneau de 2 µs et nulle part ailleurs. Gauche est lu le premier, la réserve la dernière.\n\nLes durées mesurées sont celles que nous avions programmées : 500 kHz, une lecture par milliseconde.\n\nAprès 16 µs, DATA remonte à 1. Le registre présente alors son entrée série, broche 10, qui n'est pas encore reliée à la masse. Le FPGA a déjà lu ses huit bits : c'est sans effet.");
+  image(s, "releve_data.png", "DATA mesuré pour chacun des huit boutons", 0.4, 1.35, 8.3, 5.5);
+  image(s, "analyseur_logique.png", "L’analyseur logique relié à la manette", 9.1, 1.45, 3.65, 2.4);
+  stat(s, "500 kHz", "CLK, exactement la valeur prévue", 9.1, 3.85, 3.65, C.accent2);
+  stat(s, "1 ms", "entre deux lectures des huit boutons", 9.1, 5.3, 3.65);
 }
 {
   const s = slide("annexe", "tetris_package : sept pièces, sept constantes",

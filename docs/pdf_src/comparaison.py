@@ -140,13 +140,14 @@ story += correction("3.5", "Pièce bloquée dessinée sur la pile", "essai sur l
     "Après la correction 3.3, la partie s'arrêtait bien, mais la dernière pièce restait dessinée par-dessus les blocs.",
     "Pour l'affichage, `CellQuery` superposait toujours la pièce qui tombe au terrain.",
     "Une pièce qui chevauche la pile n'est plus dessinée.",
-    "`tb_Tetris_Datapath_board` avec les 7 formes, et les 200 cases comparées à la fin de chacune des 200 parties.",
+    "`tb_Tetris_Datapath_board` avec les 7 formes, et les 200 cases comparées à la fin de chacune des 200 parties ; puis confirmé sur la carte.",
     extra=[avant_apres("if(falling_piece.blocks(i) = QUERY_CELL) then", "if(falling_piece.blocks(i) = QUERY_CELL\n   and overlaps = '0') then")._content[0], Spacer(1, 6)]
           + fig("corr_pile.png", 100, "La même fin de partie, avant et après la correction 3.5 (haut du terrain).")[0]._content)
 story += [sub("Réglages du matériel, sans changement du VHDL")]
 story += bullets([
     "**Manette muette** : la broche 15 (`CE`) du 74HC165 n'était pas à la masse, donc le circuit ignorait l'horloge. Trouvé à l'oscilloscope : `CLK` et `LOAD` "
-    "étaient corrects, mais `DATA` ne suivait que le premier bouton.",
+    "étaient corrects, mais `DATA` ne suivait que le premier bouton. Une fois réparée, la manette a été mesurée à l'analyseur logique : les huit "
+    "boutons arrivent chacun à leur place.",
     "**Image décalée à l'écran** : corrigée par le réglage de position du moniteur."])
 
 # ---------------------------------------------------------------- bilan
@@ -170,6 +171,6 @@ story += [P("Notre version utilise 26 % d'éléments logiques en plus. Le contr�
 story += [sub("Ce qui reste ouvert")]
 story += bullets([
     "Les niveaux de vitesse n'existent dans aucune des deux versions ; la vitesse de chute est déjà un signal, prêt à être modifié.",
-    "La correction 3.5 est vérifiée en simulation ; elle reste à confirmer sur la carte.",
+    "La broche 10 (`DS`) du 74HC165 est à relier à la masse sur la manette ; c'est sans effet sur le jeu.",
     "Le huitième bouton de la manette (Spare) n'a pas de fonction."])
 build(story, OUT, TITLE)
