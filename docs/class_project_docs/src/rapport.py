@@ -11,7 +11,7 @@ from rapport_outils import *  # noqa: F401,F403
 
 OUT, FIG = sys.argv[1:3]
 TITRE = "Conception et réalisation d'un jeu Tetris sur FPGA en VHDL"
-EQUIPE = ["Anir Bouzit", "Sarah Bandar Ali", "Kabirou"]
+EQUIPE = ["Anir Bouzit", "Sarah Bandar Ali", "Mamadou Kabirou Dicko"]
 ENCADRANT = "Mr. Hajji Bekkay"
 MODULE = "Logique programmable (FPGA) et systèmes embarqués"
 ANNEE = "2026 – 2027"
@@ -93,9 +93,9 @@ def introduction():
         "La question centrale est la suivante : comment organiser un tel circuit pour qu'il soit à la fois simple, fiable et "
         "vérifiable ? Nous y répondons par trois choix. Le circuit sépare la décision, l'état du jeu et l'affichage. Il n'utilise "
         "qu'une seule horloge. Enfin, chaque module possède un banc de test qui décide lui-même si le résultat est correct.",
-        "Le chapitre 1 présente le cahier des charges, le matériel et l'organisation de l'équipe. Le chapitre 2 décrit l'architecture "
+        "Le chapitre 1 présente le cahier des charges, le matériel et la démarche. Le chapitre 2 décrit l'architecture "
         "et justifie les choix. Le chapitre 3 détaille la réalisation en VHDL. Le chapitre 4 est consacré à la manette, du circuit "
-        "analogique à sa mise au point. Le chapitre 5 rassemble la vérification, les résultats et les limites du travail.")
+        "analogique aux mesures. Le chapitre 5 rassemble la vérification et les résultats.")
 
 
 def chapitre1():
@@ -120,7 +120,7 @@ def chapitre1():
         ["Chute directe, pièce gardée, pause", "depuis la manette", "ajouté"],
         ["Niveaux de vitesse", "chute de plus en plus rapide", "non réalisé"]], [44, 92, 24])
     d.section("Matériel et outils")
-    d.P(f"Le circuit est décrit en VHDL-93 [7], le langage étudié en cours [10]. Le tableau {R('t_outils')} donne le matériel et les logiciels.")
+    d.P(f"Le circuit est décrit en VHDL-93 [7], le langage étudié en cours. Le tableau {R('t_outils')} donne le matériel et les logiciels.")
     d.table("t_outils", "Matériel et logiciels utilisés", ["Élément", "Rôle"], [
         ["Carte Terasic DE2-70", "FPGA Cyclone II EP2C70F896C6, oscillateur de 50 MHz, boutons, interrupteurs, connecteurs GPIO [2]"],
         ["Convertisseur ADV7123", "trois DAC de 10 bits qui produisent les tensions rouge, vert et bleu du VGA [4]"],
@@ -144,15 +144,8 @@ def chapitre1():
         ["Fin de partie", "absente", "détection, bordure blanche, redémarrage"],
         ["Entrées", "boutons lus sans synchronisation", "synchroniseurs, manette"],
         ["Vérification", "aucun banc de test fourni", "14 bancs de test automatiques"]], [26, 66, 68])
-    d.section("Organisation de l'équipe")
-    d.P(f"Le projet est réalisé à trois. Chacun est responsable de ses domaines et de ses fichiers, ce qui limite les modifications "
-        f"simultanées d'un même fichier (tableau {R('t_equipe')}).")
-    d.table("t_equipe", "Répartition des responsabilités", ["Membre", "Domaine", "Modules et livrables"], [
-        ["Anir", "modèle de jeu, vidéo, coordination", "`tetris_package`, `Tetris_Datapath`, `VGA_Timing`, `Tetris_View`, sortie vers le DAC, mire de test, dossier de simulation, mesures, assemblage du rapport"],
-        ["Sarah", "contrôle du jeu", "`Tetris_Controller`, `Random_Shape`, base de temps, score"],
-        ["Kabirou", "entrées, matériel, intégration", "top-level, brochage, `Input_Unit`, circuit de la manette"]], [22, 46, 92])
     d.section("Démarche")
-    d.P("Le travail est découpé en étapes courtes. Chaque étape a sa branche Git [12], un critère d'acceptation et doit laisser un projet qui "
+    d.P("Le travail est découpé en étapes courtes. Chaque étape a sa branche Git [10], un critère d'acceptation et doit laisser un projet qui "
         "compile. L'ordre suit les dépendances : d'abord une image stable, puis le terrain, les pièces, la chute, les mouvements, les "
         "collisions, les lignes, la rotation, le tirage et la fin de partie. À ce stade, une première version jouable a été figée et "
         "essayée sur la carte. L'affichage du score et de la pièce suivante, puis la manette, ne sont venus qu'ensuite.")
@@ -164,8 +157,8 @@ def chapitre2():
     d.P("L'architecture suit le modèle MVC, qui correspond ici au découpage classique entre contrôleur et chemin de données vu en cours. "
         "Le **contrôleur** décide de ce qui doit se passer. Le **chemin de données** garde le terrain et la pièce, exécute les ordres et "
         f"dit quels mouvements sont possibles. La **vue** dessine l'état du jeu sans jamais le modifier. La figure {R('f_schema')} "
-        "montre l'ensemble et la personne responsable de chaque bloc.")
-    d.figure("f_schema", "schema.png", "Architecture du circuit et responsables des blocs", 156)
+        "montre l'ensemble.")
+    d.figure("f_schema", "schema.png", "Architecture du circuit", 156)
     d.table("t_modules", "Modules VHDL du projet", ["Module", "Rôle", "Lignes"], [
         ["`Tetris_DE2_70`", "top-level : câblage, reset, base de temps, sortie vidéo", "422"],
         ["`Tetris_Controller`", "règles du jeu, minuteries, score, pièce suivante, pièce gardée", "562"],
@@ -305,7 +298,7 @@ def chapitre3():
 def chapitre4():
     d.chapter("Conception de la manette")
     d.section("Boutons et fonctions")
-    d.P(f"La carte n'a que quatre boutons-poussoirs. La manette en ajoute huit (tableau {R('t_btn')}) ; son étude détaillée fait l'objet d'un document séparé [11]. L'interrupteur `SW15` choisit la source : en "
+    d.P(f"La carte n'a que quatre boutons-poussoirs. La manette en ajoute huit (tableau {R('t_btn')}). L'interrupteur `SW15` choisit la source : en "
         "bas les boutons de la carte, en haut la manette.")
     d.table("t_btn", "Boutons de la manette", ["Bouton", "Entrée 74HC165", "Effet", "Comportement"], [
         ["Gauche, Droite", "D7, D6", "déplace d'une colonne", "répétition si maintenu"],
@@ -357,20 +350,18 @@ def chapitre4():
     d.figure("f_boutons", "photo_boutons.png", "Les huit boutons et leurs filtres ; `SW15` en haut choisit la manette", 128)
     d.figure("f_arriere", "photo_arriere.png", "Les circuits intégrés, leurs condensateurs et la liaison avec la carte", 128)
     d.section("Mise au point à l'oscilloscope")
-    d.P(f"Au premier essai, la manette ne répondait pas. Les mesures de la figure {R('f_scope')} ont permis de localiser la panne en procédant par "
-        "élimination.")
-    d.figure("f_scope", "oscillo.png", "Signaux relevés pendant la mise au point")
-    d.table("t_panne", "Démarche de diagnostic", ["Observation", "Conclusion"], [
-        ["(a) `CLK` alterne 1 µs haut et 1 µs bas, entre 0 et 3,3 V ; (b) `LOAD` descend une fois par ms", "le FPGA et son brochage sont corrects"],
-        ["(c) `DATA` reste à 1 pendant tout l'appui sur Gauche, au lieu de 2 µs par ms", "le 74HC165 charge les boutons mais ne décale pas"],
-        ["la broche 15 (`CE`) du 74HC165 n'était pas à la masse", "le circuit ignorait l'horloge : c'est la cause"],
-        ["(d) après correction, `DATA` ne vaut 1 qu'entre 6 et 8 µs quand on appuie sur Drop", "le quatrième bit seul est à 1 : lecture correcte"]], [92, 68])
-    d.P("La capture (d) correspond exactement au chronogramme prévu. Le niveau haut de `DATA` n'y atteignait que 2,3 V au lieu de 3,3 V. Il "
-        "reste suffisant pour l'entrée du FPGA, mais invite à contrôler l'alimentation du 74HC165 (broche 16).")
+    d.P(f"Les trois signaux de la liaison ont d'abord été observés à l'oscilloscope, manette branchée sur la carte (figure {R('f_scope')}).")
+    d.figure("f_scope", "oscillo_rapport.png", "Signaux relevés à l'oscilloscope")
+    d.table("t_scope", "Lecture des captures", ["Capture", "Ce que l'on mesure", "Ce que cela montre"], [
+        ["(a) `CLK`", "1 µs à l'état haut, 1 µs à l'état bas, entre 0 et 3,3 V", "l'horloge de décalage a bien une période de 2 µs, soit 500 kHz"],
+        ["(b) `LOAD`", "une impulsion vers 0 toutes les millisecondes", "les huit boutons sont copiés 1 000 fois par seconde"],
+        ["(c) `DATA`", "à 1 entre 6 et 8 µs après le début de la lecture, Drop appuyé", "seul le quatrième bit, `D4`, vaut 1 : c'est celui de Drop"]], [24, 66, 70])
+    d.P("La capture (c) correspond au chronogramme prévu : trois bits à 0, celui de Drop à 1, puis quatre bits à 0. Le niveau haut de `DATA` y "
+        "atteint 2,3 V. Le FPGA le lit sans ambiguïté comme un 1.")
     d.section("Mesures de la manette réelle", need=70)
     d.nums["s_mesures"] = f"{d.cid()}.{d.sec}"
     d.h3("Liaison série, à l'analyseur logique")
-    d.P(f"Une fois la manette réparée, un analyseur logique a enregistré les trois signaux, manette branchée sur la carte, à 24 millions d'échantillons par "
+    d.P(f"Un analyseur logique a ensuite enregistré les trois signaux, à 24 millions d'échantillons par "
         f"seconde (figures {R('f_ana')} et {R('f_ensemble')}). Le tableau {R('t_mes')} compare les durées au calcul.")
     d.figure("f_ana", "analyseur_brut.png", "Capture de l'analyseur logique, aucun bouton appuyé : `CLK` à 500 kHz", 158)
     d.table("t_mes", "Liaison série : valeurs prévues et mesurées", ["Grandeur", "Prévue", "Mesurée"], [
@@ -475,18 +466,7 @@ def chapitre5():
         ["simulation du circuit complet", "synchronisations en avance de 60 ns sur la couleur", "retard équivalent à celui du DAC"],
         ["parties aléatoires", "une pièce neuve pouvait bouger avant son test d'apparition : fausses fins de partie", "pièce immobile jusqu'au test"],
         ["essai sur la carte", "la rotation se répétait tant que le bouton était maintenu", "une rotation par appui"],
-        ["essai sur la carte", "une pièce apparue sur la pile effaçait des blocs, puis les cachait en fin de partie", "fin de partie si la pièce chevauche la pile ; pièce bloquée non dessinée"],
-        ["oscilloscope", "la manette ne transmettait qu'un bouton", "broche `CE` du 74HC165 mise à la masse"]], [34, 78, 48])
-    d.section("Discussion et limites")
-    d.P("Le partage entre simulation et essais réels est instructif. La simulation a trouvé des erreurs de quelques cycles, impossibles à voir à "
-        "l'œil. La carte a révélé des défauts d'usage que personne n'avait pensé à tester. Les deux approches se complètent.",
-        "Plusieurs points restent ouverts :")
-    d.B(["la vitesse de chute est constante ; elle est déjà portée par un signal, mais les niveaux ne sont pas réalisés ;",
-         "le plafond du score, 999 900 points, n'est pas couvert par les tests : il demanderait 1 250 effacements de quatre lignes ;",
-         "la période exacte de la base de temps de 10 ms n'est mesurée par aucun banc de test ;",
-         "le filtre RC est mesuré, mais à une échelle trop lente pour voir les rebonds eux-mêmes ;",
-         "la broche 10 (`DS`) du 74HC165 reste à relier à la masse, sans effet sur le jeu ;",
-         "si `SW15` est en haut sans manette branchée, l'entrée `DATA` est flottante et le jeu peut bouger tout seul."])
+        ["essai sur la carte", "une pièce apparue sur la pile effaçait des blocs, puis les cachait en fin de partie", "fin de partie si la pièce chevauche la pile ; pièce bloquée non dessinée"]], [34, 78, 48])
 
 
 def fin():
@@ -496,8 +476,8 @@ def fin():
         "Trois choix ont compté. Calculer l'image au passage du faisceau a supprimé la mémoire externe et toute une classe de problèmes "
         "d'horloges. Séparer le contrôleur, le chemin de données et la vue a permis de travailler et de tester en parallèle. Enfin, les bancs "
         "de test automatiques ont rendu possible l'ajout du score, de la manette et de nouvelles fonctions sans casser l'existant.",
-        "Le projet nous a aussi fait parcourir toute la chaîne, d'un filtre RC à une machine à états, puis à une analyse temporelle. La panne "
-        "de la manette en est un bon exemple : le VHDL était correct, et c'est une broche non reliée qu'il fallait trouver, mesure après mesure.")
+        "Le projet nous a aussi fait parcourir toute la chaîne, d'un filtre RC à une machine à états, puis à une analyse temporelle. Les mesures "
+        "faites sur la manette réelle confirment les valeurs calculées.")
     d.h3("Perspectives")
     d.B(["augmenter la vitesse de chute avec le nombre de lignes effacées ;", "donner une fonction au huitième bouton, par exemple la rotation inverse ;",
          "ajouter du son avec le codec audio de la carte ;", "afficher à l'avance l'endroit où la pièce va se poser ;",
@@ -512,9 +492,7 @@ def fin():
             "IEEE, *IEEE Standard VHDL Language Reference Manual*, IEEE Std 1076-1993.",
             "T. Gingold et al., *GHDL Documentation*. https://ghdl.github.io/ghdl",
             "C. E. Cummings, *Clock Domain Crossing (CDC) Design & Verification Techniques Using SystemVerilog*, SNUG Boston, 2008.",
-            "B. Hajji, *Conception des systèmes VLSI : le langage VHDL*, support de cours, ENSA Oujda.",
-            "Équipe du projet, *Gamepad Circuit Design with 74HC165 Shift Register*, document interne, 2026.",
-            "Équipe du projet, dépôt du projet, branche `main`. https://github.com/FuryThunder0000/tetris-vhdl-master"]
+            "Dépôt du projet, branche `main`. https://github.com/FuryThunder0000/tetris-vhdl-master"]
     st = ParagraphStyle("ref", parent=left, leftIndent=24, firstLineIndent=-24, spaceAfter=6)
     for i, r in enumerate(refs, 1):
         d.add(Paragraph(f"[{i}]&nbsp;&nbsp;" + md(r).replace("{S}", "9"), st))

@@ -7,7 +7,7 @@ const pptxgen = require("pptxgenjs");
 const JSZip = require("jszip");
 
 const [OUT, FIG] = process.argv.slice(2);
-const EQUIPE = "Anir Bouzit   ·   Sarah Bandar Ali   ·   Kabirou";
+const EQUIPE = "Anir Bouzit   ·   Sarah Bandar Ali   ·   Mamadou Kabirou Dicko";
 const ENCADRANT = "Mr. Hajji Bekkay";
 const TITRE = "Conception et réalisation d’un jeu Tetris sur FPGA en VHDL";
 

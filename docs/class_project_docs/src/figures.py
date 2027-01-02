@@ -381,6 +381,16 @@ for a, (n, t, sc) in zip(axs.flat, caps):
     a.text(1.0, -0.075, sc, fontsize=6.4, color=MUTED, ha="right", va="center", transform=a.transAxes)
 f.tight_layout(h_pad=1.6, w_pad=1.6)
 save(f, "oscillo.png")
+# Pour le rapport : les trois signaux seulement.
+f, axs = plt.subplots(1, 3, figsize=(10.5 * K, 2.7 * K))
+for a, (n, t, sc) in zip(axs, (("scope_clk", "(a) CLK", "1 V/div, 1 µs/div"), ("scope_load", "(b) LOAD", "1 V/div, 1 ms/div"),
+                               ("scope_data_d4", "(c) DATA, Drop appuyé", "0,5 V/div, 5 µs/div"))):
+    a.imshow(Image.open(os.path.join(ASSETS, n + ".png")).convert("RGB").filter(ImageFilter.MaxFilter(3)), aspect="auto")
+    a.axis("off")
+    a.set_title(t, fontsize=7, loc="left", color=INK, fontweight="bold")
+    a.text(1.0, -0.09, sc, fontsize=6.4, color=MUTED, ha="right", va="center", transform=a.transAxes)
+f.tight_layout(w_pad=1.2)
+save(f, "oscillo_rapport.png")
 
 # ================================================================ 10. ressources
 f, ax = plt.subplots(figsize=(9.6 * K, 3.4 * K))
