@@ -203,7 +203,7 @@ section("Partie 1 : quoi et pourquoi");
 }
 {
   const s = slide("manette", "La manette : huit boutons filtrés, lus par trois fils",
-    "Intervenant : Kabirou (environ 1 min).\n\nUn contact mécanique rebondit pendant quelques millisecondes. À l'appui, le condensateur se vide vite par R2, en 0,12 ms. Au relâchement, il se recharge lentement par R1, en 9,3 ms : les rebonds n'ont pas le temps de repasser le seuil. Le 74HC14 transforme cette pente lente en un front net.\n\nLe 74HC165 copie ses huit entrées quand LOAD est à 0, puis les sort une par une à chaque front de CLK. Cinq fils en tout avec l'alimentation, prise sur le 3,3 V de la carte.\n\nLes durées du filtre affichées ici sont calculées avec les seuils typiques du composant ; la mesure est en annexe : 9,8 ms de constante de temps, pour 10 calculés.\n\nChaque circuit intégré a son condensateur de 100 nF entre 3,3 V et la masse, pour absorber les appels de courant.\n\nMontrer la broche 15 (CE), qui doit être à la masse.");
+    "Intervenant : Kabirou (environ 1 min).\n\nUn contact mécanique rebondit pendant quelques millisecondes. À l'appui, le condensateur se vide vite par R2, en 0,12 ms. Au relâchement, il se recharge lentement par R1, en 9,3 ms : les rebonds n'ont pas le temps de repasser le seuil. Le 74HC14 transforme cette pente lente en un front net.\n\nLe 74HC165 copie ses huit entrées quand LOAD est à 0, puis les sort une par une à chaque front de CLK. Cinq fils en tout avec l'alimentation, prise sur le 3,3 V de la carte.\n\nLes durées du filtre affichées ici sont calculées avec les seuils typiques du composant ; la mesure est en annexe : 9,8 ms de constante de temps, pour 10 calculés.\n\nChaque circuit intégré a son condensateur de 100 nF entre 3,3 V et la masse, pour absorber les appels de courant.");
   image(s, "manette.png", "Schéma complet de la manette", 0.4, 1.35, 8.5, 5.4);
   card(s, 9.2, 1.45, 3.55, 1.6);
   stat(s, "0,12 ms", "calculé à l’appui : réponse immédiate", 9.42, 1.4, 3.2, C.accent2);
@@ -458,8 +458,7 @@ section("Partie 2 : comment et quand");
     ["Simulation", "« bas » maintenu bloquait les autres mouvements", "décalage de deux cycles"],
     ["Simulation", "de fausses fins de partie", "pièce neuve immobile avant son test"],
     ["Carte", "plusieurs rotations pour un seul appui", "une rotation par appui"],
-    ["Carte", "une pièce neuve écrasait la pile", "fin de partie, pièce non dessinée"],
-    ["Oscilloscope", "manette muette", "broche 15 reliée à la masse"]], [2.3, 5.3, 4.55], { y: 1.5, rowH: 0.58, fontSize: 17 });
+    ["Carte", "une pièce neuve écrasait la pile", "fin de partie, pièce non dessinée"]], [2.3, 5.3, 4.55], { y: 1.5, rowH: 0.66, fontSize: 18 });
   stat(s, "9 %", "du FPGA utilisé, sans aucune mémoire", 0.6, 5.15, 3.8, C.accent2);
   stat(s, "68 MHz", "possibles, 50 MHz demandés", 4.75, 5.15, 3.8);
   text(s, "La simulation trouve ce que l’œil ne voit pas. La carte trouve ce que personne n’avait pensé à tester.", { x: 8.7, y: 5.3, w: 4.05, h: 1.4, fontSize: 18, bold: true, valign: "middle" });
@@ -511,15 +510,12 @@ section("Annexes");
   text(s, "Une transition visible par geste à la sortie du 74HC14.", { x: 8.9, y: 4.95, w: 3.85, h: 1.3, fontSize: 18, bold: true, valign: "middle" });
 }
 {
-  const s = slide("annexe", "La panne : une seule broche non reliée",
-    "Annexe : à montrer seulement si on demande « comment avez-vous trouvé la panne ? ».\n\nRaconter la démarche. Au premier essai, la manette ne répondait pas.\n\n(a) et (b) : CLK et LOAD sont conformes au calcul, donc le FPGA et le brochage sont bons.\n(c) : DATA reste à 1 pendant tout l'appui. Le registre charge mais ne décale pas.\nLa broche 15, CE, n'était pas à la masse : le circuit ignorait l'horloge.\n(d) : après correction, seul le quatrième bit vaut 1 quand on appuie sur Drop, comme prévu par le chronogramme.\n\nLeçon : le VHDL était correct depuis le début.");
-  image(s, "oscillo.png", "Quatre captures d'oscilloscope de la manette", 0.5, 1.4, 8.4, 5.4);
-  const D = [["(a) (b)", "CLK et LOAD conformes : le FPGA est hors de cause"], ["(c)", "DATA recopie un bouton : le registre ne décale pas"], ["Cause", "broche 15 (CE) non reliée à la masse"], ["(d)", "Réparé : Drop est lu à sa place, entre 6 et 8 µs"]];
-  D.forEach(([k, t], i) => {
-    const y = 1.6 + i * 1.28;
-    card(s, 9.2, y, 3.55, 1.12);
-    text(s, k, { x: 9.38, y, w: 0.85, h: 1.12, fontSize: 16, bold: true, color: i === 2 ? C.accent2 : C.accent1, valign: "middle" });
-    text(s, t, { x: 10.25, y, w: 2.4, h: 1.12, fontSize: 15, valign: "middle" });
+  const s = slide("annexe", "Les trois signaux de la manette à l’oscilloscope",
+    "Annexe : à montrer seulement si on demande « à quoi ressemblent les vrais signaux ? ».\n\n(a) CLK : 1 µs à l'état haut, 1 µs à l'état bas, entre 0 et 3,3 V. La période est donc de 2 µs, soit 500 kHz.\n\n(b) LOAD : une impulsion vers 0 chaque milliseconde. Les huit boutons sont copiés mille fois par seconde.\n\n(c) DATA, avec Drop appuyé : trois bits à 0, puis un bit à 1 entre 6 et 8 µs, puis quatre bits à 0. Le quatrième bit est D4, celui de Drop. Son niveau haut atteint 2,3 V, et le FPGA le lit bien comme un 1.");
+  image(s, "oscillo_rapport.png", "Trois captures d’oscilloscope : CLK, LOAD et DATA", 0.5, 1.45, 12.3, 2.95);
+  [["CLK : le rythme de lecture", "1 µs haut, 1 µs bas : une période de 2 µs, soit 500 kHz", C.accent1], ["LOAD : la photo des boutons", "une impulsion vers 0 chaque milliseconde : mille lectures par seconde", C.accent5], ["DATA : le bouton lu", "à 1 entre 6 et 8 µs : c’est le quatrième bit, D4, donc Drop", C.accent4]].forEach(([a, b, k], i) => {
+    card(s, 0.6 + i * 4.1, 4.65, 3.93, 1.75);
+    text(s, [{ text: a, options: { bold: true, fontSize: 19, color: k, breakLine: true } }, { text: b, options: { fontSize: 17 } }], { x: 0.8 + i * 4.1, y: 4.65, w: 3.55, h: 1.75, valign: "middle" });
   });
 }
 {
