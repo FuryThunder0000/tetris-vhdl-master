@@ -10,6 +10,8 @@ by **Primiano Tucci**, written for the Terasic DE1 board. See [Credits and licen
 
 ![Game screen rendered in simulation](docs/img/screens/2_playing.png)
 
+![The gamepad on the DE2-70](docs/img/board/manette_ensemble.jpg)
+
 ## Status
 
 - **Phases 1 and 2 are complete.** The game is playable with the KEY buttons: pieces
@@ -18,14 +20,17 @@ by **Primiano Tucci**, written for the Terasic DE1 board. See [Credits and licen
 - **Screen extras (Step 14):** the next piece and the score are drawn on the screen,
   to the right of the board.
 - **Gamepad (Step 13):** the design reads an 8-button gamepad through a 74HC165 shift
-  register, and adds hard drop, hold and pause. Tested in simulation only.
+  register, and adds hard drop, hold and pause. Tested on the real board: the seven used
+  buttons do their action, and the signals were measured with a logic analyser and an
+  oscilloscope ([docs/MIGRATION.md](docs/MIGRATION.md), Step 13c).
 - **Compile:** compiles cleanly with Quartus II 13.0 SP1 for the EP2C70F896C6.
   - Resources: 6,282 LEs (9 %), no memory blocks.
   - Fmax: 68.19 MHz (50 MHz needed); worst setup slack 5.336 ns.
 - **Simulation:** all 14 self-checking testbenches pass in GHDL.
 - **Not done yet:**
-  - The test of the gamepad on the real board. Wiring and procedure are in
-    [docs/BOARD_TEST.md](docs/BOARD_TEST.md), section 7.
+  - Speed levels: the pieces always fall at the same speed.
+  - The full board checklist, [docs/BOARD_TEST.md](docs/BOARD_TEST.md), is only partly
+    filled in.
 
 ## Controls
 
@@ -195,7 +200,8 @@ The original MVC structure, entity names and signal names are kept. What changed
   - [INTERFACE.md](docs/INTERFACE.md): ports, clocks and signal flow;
   - [MIGRATION.md](docs/MIGRATION.md): step-by-step record, decisions, results;
   - [BOARD_TEST.md](docs/BOARD_TEST.md): board test procedure;
-  - a block diagram (PNG and PDF) and screenshots rendered in simulation;
+  - a block diagram (PNG and PDF), screenshots rendered in simulation, and photos of the
+    real board and screen (`docs/img/board/`);
   - PDFs in French: a comparison of the original and final versions
     ([Tetris_DE2_70_comparaison.pdf](docs/Tetris_DE2_70_comparaison.pdf)), the code block by
     block, the state machines, the simulation, the system diagrams. `docs/pdf_src/build_all.sh` rebuilds every PDF;

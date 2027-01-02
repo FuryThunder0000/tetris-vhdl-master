@@ -1,4 +1,4 @@
-# Status of this brief (27 December 2026)
+# Status of this brief (1 January 2027)
 
 The brief on the previous pages is the original text, unchanged. This part says what was decided, what was done differently and what is left. It describes branch `main`; the full record is `docs/MIGRATION.md`.
 
@@ -13,7 +13,7 @@ The brief on the previous pages is the original text, unchanged. This part says 
 ## Steps
 
 - **Steps 0 to 12:** done. The Step 12 version has run on the board.
-- **Step 13 (gamepad):** the logic is done and tested in simulation with a model of the 74HC165. The gamepad also works on the board. Still to do: the full checklist (`docs/BOARD_TEST.md`).
+- **Step 13 (gamepad):** the logic is done and tested in simulation with a model of the 74HC165. The gamepad works on the board: its seven used buttons do their action and its signals were measured. Still to do: the rest of the checklist (`docs/BOARD_TEST.md`).
 - **Step 14 (extras):** score and next piece are done. Speed levels are not done.
 - **Step 15 (verification):** done. 14 self-checking testbenches (15 runs) pass; the frame dumps and the README instructions are in place.
 

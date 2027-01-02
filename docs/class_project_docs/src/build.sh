@@ -15,6 +15,6 @@ PY=python3
 export PYTHONDONTWRITEBYTECODE=1 PYTHONIOENCODING=utf-8
 
 "$PY" docs/class_project_docs/src/figures.py "$FIG"
-"$PY" docs/pdf_src/schema_blocs.py "$FIG/schema.png"
+"$PY" docs/pdf_src/schema_blocs.py "$FIG/schema.png" --sans-noms
 "$PY" docs/class_project_docs/src/rapport.py "$OUT/Rapport_Tetris_FPGA.pdf" "$FIG"
 node docs/class_project_docs/src/presentation.js "$OUT/Presentation_Tetris_FPGA.pptx" "$FIG"

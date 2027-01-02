@@ -209,7 +209,8 @@ story += bullets([
     "`tb_Input_Unit`, avec un modèle du 74HC165 qui contrôle aussi la largeur des impulsions : chaque "
     "bouton seul, 300 combinaisons au hasard, boutons qui changent pendant la lecture, rythme de la "
     "répétition, mode KEY, durée réelle d'une lecture (1 ms, 8 coups d'horloge).",
-    "**Pas encore testé avec la vraie manette.** Sans manette branchée, garder SW15 en bas : la ligne "
+    "**Vérifié sur la vraie manette**, à l'analyseur logique : `CLK` à 500 kHz, une lecture par ms, et chaque bouton "
+    "met `DATA` à 1 dans son seul créneau de 2 µs. Sans manette branchée, garder SW15 en bas : la ligne "
     "DATA flotte et le jeu pourrait bouger tout seul.",
 ])
 

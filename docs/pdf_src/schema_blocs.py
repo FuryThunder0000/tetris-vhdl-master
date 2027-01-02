@@ -1,7 +1,7 @@
 """Schéma des blocs avec les responsables (PNG), couverture du PDF « le code, bloc par bloc ».
 
 Même présentation que le schéma de l'équipe, avec l'entrée manette (Step 13).
-Usage: python schema_blocs.py <sortie.png>
+Usage: python schema_blocs.py <sortie.png> [--sans-noms]   (sans les responsables, pour le rapport)
 """
 import sys
 
@@ -14,6 +14,7 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 plt.rcParams["font.family"] = "DejaVu Sans"
 FAM = {"ext": ("#FFFFFF", "#8A8A8A", "#2B2B2B"), "infra": ("#F0EEE8", "#8A8578", "#5C574C"),
        "mvc": ("#ECEBFB", "#6A5FD0", "#3B2F9E"), "video": ("#E3F3EC", "#2E9B6E", "#0F5A3C")}
+NOMS = "--sans-noms" not in sys.argv[2:]
 GREY, VIOLET, GREEN = "#5F5F5F", "#7F75DB", "#2E9B6E"
 
 fig, ax = plt.subplots(figsize=(8.9, 7.0))
@@ -30,7 +31,7 @@ def box(x, y, w, h, title, sub, fam, owner=None):
             ha="center", va="center", zorder=5)
     ax.text(x + w / 2, y + h * 0.70, sub, fontsize=8.6, color=GREY if fam != "mvc" else VIOLET,
             ha="center", va="center", zorder=5)
-    if owner:
+    if owner and NOMS:
         ax.text(x + w - 8, y + 9, owner, fontsize=7.8, fontweight="bold", color=txt, ha="right",
                 va="center", zorder=6)
 
@@ -44,7 +45,8 @@ def line(pts, color=GREY):
 
 ax.add_patch(FancyBboxPatch((25, 115), 840, 460, boxstyle="round,pad=0,rounding_size=22",
                             facecolor="white", edgecolor="#9A9A9A", linewidth=1.1, zorder=1))
-ax.text(853, 130, "Kabirou", fontsize=7.8, fontweight="bold", color="#555555", ha="right", va="center")
+if NOMS:
+    ax.text(853, 130, "Kabirou", fontsize=7.8, fontweight="bold", color="#555555", ha="right", va="center")
 
 box(45, 20, 180, 62, "Manette", "8 boutons, 74HC165", "ext")
 box(245, 20, 160, 62, "KEY[3:0]", "4 boutons-poussoirs", "ext")
